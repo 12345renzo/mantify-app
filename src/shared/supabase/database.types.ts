@@ -435,7 +435,7 @@ export type Database = {
           nota_devolucion: string | null;
           notas_cierre: string | null;
           orden_trabajo_id: string | null;
-          parada_id: string | null;
+          intervencion_id: string | null;
           preventivo_id: string | null;
           origen: string;
           sistema_id: string | null;
@@ -469,7 +469,7 @@ export type Database = {
           nota_devolucion?: string | null;
           notas_cierre?: string | null;
           orden_trabajo_id?: string | null;
-          parada_id?: string | null;
+          intervencion_id?: string | null;
           preventivo_id?: string | null;
           origen?: string;
           sistema_id?: string | null;
@@ -503,7 +503,7 @@ export type Database = {
           nota_devolucion?: string | null;
           notas_cierre?: string | null;
           orden_trabajo_id?: string | null;
-          parada_id?: string | null;
+          intervencion_id?: string | null;
           preventivo_id?: string | null;
           origen?: string;
           sistema_id?: string | null;
@@ -3000,14 +3000,14 @@ export type Database = {
         };
         Relationships: [];
       };
-      parada_archivos: {
+      intervencion_archivos: {
         Row: {
           archivo_id: string;
           creado_en: string;
           creado_por: string | null;
           empresa_id: string;
           id: string;
-          parada_id: string;
+          intervencion_id: string;
         };
         Insert: {
           archivo_id: string;
@@ -3015,7 +3015,7 @@ export type Database = {
           creado_por?: string | null;
           empresa_id: string;
           id?: string;
-          parada_id: string;
+          intervencion_id: string;
         };
         Update: {
           archivo_id?: string;
@@ -3023,11 +3023,11 @@ export type Database = {
           creado_por?: string | null;
           empresa_id?: string;
           id?: string;
-          parada_id?: string;
+          intervencion_id?: string;
         };
         Relationships: [];
       };
-      paradas: {
+      intervenciones: {
         Row: {
           actualizado_en: string;
           actualizado_por: string | null;
@@ -3058,6 +3058,7 @@ export type Database = {
           motivo_id: string;
           responsable_externo: string | null;
           responsable_id: string | null;
+          supervisor_id: string | null;
           version: number;
         };
         Insert: {
@@ -3089,6 +3090,7 @@ export type Database = {
           motivo_id: string;
           responsable_externo?: string | null;
           responsable_id?: string | null;
+          supervisor_id?: string | null;
           version?: number;
         };
         Update: {
@@ -3120,6 +3122,7 @@ export type Database = {
           motivo_id?: string;
           responsable_externo?: string | null;
           responsable_id?: string | null;
+          supervisor_id?: string | null;
           version?: number;
         };
         Relationships: [];
@@ -3154,13 +3157,13 @@ export type Database = {
       };
     };
     Functions: {
-      cerrar_parada: {
+      cerrar_intervencion: {
         Args: {
           p_clave: string;
           p_confirmar_cruce: boolean;
           p_datos: Json;
           p_fotos: string[];
-          p_parada: string;
+          p_intervencion: string;
         };
         Returns: undefined;
       };
@@ -3168,8 +3171,8 @@ export type Database = {
         Args: { p_datos: Json; p_equipo: string };
         Returns: undefined;
       };
-      importar_paradas: { Args: { p_filas: Json }; Returns: Json };
-      iniciar_parada: {
+      importar_intervenciones: { Args: { p_filas: Json }; Returns: Json };
+      iniciar_intervencion: {
         Args: {
           p_clave: string;
           p_confirmar_cruce: boolean;
@@ -3178,7 +3181,7 @@ export type Database = {
         };
         Returns: string;
       };
-      paradas_reporte: {
+      intervenciones_reporte: {
         Args: {
           p_abiertas?: boolean;
           p_desde: string | null;
@@ -3209,7 +3212,82 @@ export type Database = {
           motivo_codigo: string;
           responsable: string | null;
           responsable_id: string | null;
+          creado_por: string | null;
+          supervisor_id: string | null;
+          tipo_parada: string;
+          turno: string;
+          lugar: string | null;
+          frente: string | null;
+          horas_reales: number | null;
+          observaciones: string | null;
+          sintoma: string | null;
+          motivo_otro: string | null;
+          supervisor: string | null;
+          vb_estado: string | null;
+          vb_nota: string | null;
+          sistema: string | null;
+          flota: string;
+          creado_en: string;
+          fotos: number;
           version: number;
+        }[];
+      };
+      registrar_intervencion: {
+        Args: { p_clave: string; p_confirmar_cruce: boolean; p_datos: Json; p_fotos: string[] };
+        Returns: string;
+      };
+      editar_intervencion: {
+        Args: {
+          p_clave: string;
+          p_confirmar_cruce: boolean;
+          p_datos: Json;
+          p_fotos: string[];
+          p_intervencion: string;
+          p_quitar: string[];
+          p_version: number;
+        };
+        Returns: undefined;
+      };
+      dar_vb_intervencion: {
+        Args: { p_aprobar: boolean; p_clave: string; p_intervencion: string; p_nota: string };
+        Returns: undefined;
+      };
+      eliminar_intervencion: { Args: { p_intervencion: string }; Returns: undefined };
+      supervisores_para_intervenciones: {
+        Args: never;
+        Returns: { cargo: string | null; id: string; nombre: string }[];
+      };
+      equipos_para_intervenciones: {
+        Args: never;
+        Returns: {
+          categoria: string;
+          codigo: string;
+          frente_id: string | null;
+          horometro: number;
+          id: string;
+          lugar_id: string | null;
+          movilizado: boolean;
+        }[];
+      };
+      intervencion_detalle: { Args: { p_id: string }; Returns: Json };
+      cerrar_ot_con_reporte: {
+        Args: {
+          p_backlog: string;
+          p_clave: string;
+          p_confirmar_cruce: boolean;
+          p_datos: Json;
+          p_fotos: string[];
+        };
+        Returns: string;
+      };
+      intervenciones_ranking: {
+        Args: { p_desde: string; p_hasta: string };
+        Returns: {
+          duracion_horas: number | null;
+          equipo: string;
+          equipo_id: string;
+          es_planificado: boolean;
+          inicio: string;
         }[];
       };
       exportar_empresa: {

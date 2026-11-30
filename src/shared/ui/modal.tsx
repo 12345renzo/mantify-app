@@ -9,12 +9,15 @@ export function Modal({
   onCerrar,
   titulo,
   descripcion,
+  ancho,
   children,
 }: {
   abierto: boolean;
   onCerrar: () => void;
   titulo: string;
   descripcion?: string;
+  // Formularios largos: en pantalla de PC la caja es más ancha (el contenido decide si usa dos columnas).
+  ancho?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -36,7 +39,7 @@ export function Modal({
       }}
       // Clic en el fondo oscuro (fuera de la caja) cierra.
       onClick={(e) => e.target === e.currentTarget && onCerrar()}
-      className="m-auto max-h-[90dvh] w-[min(calc(100%-1.5rem),44rem)] overflow-hidden rounded-[1.25rem] border border-border bg-surface p-0 text-left text-fg shadow-[var(--shadow-pop)] backdrop:bg-[#0c100d]/55 backdrop:backdrop-blur-[3px]"
+      className={`m-auto max-h-[90dvh] ${ancho ? "w-[min(calc(100%-1.5rem),44rem)] lg:w-[min(calc(100%-3rem),72rem)]" : "w-[min(calc(100%-1.5rem),44rem)]"} overflow-hidden rounded-[1.25rem] border border-border bg-surface p-0 text-left text-fg shadow-[var(--shadow-pop)] backdrop:bg-[#0c100d]/55 backdrop:backdrop-blur-[3px]`}
     >
       {abierto && (
         <div className="animar-aparecer flex max-h-[90dvh] flex-col">

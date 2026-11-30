@@ -54,7 +54,7 @@ describe("ordenarBandeja", () => {
       item({ codigo: "Z", tipo: "NEUMATICO" }),
       item({ codigo: "B", tipo: "BACKLOG" }),
       item({ codigo: "A", tipo: "BACKLOG" }),
-      item({ codigo: "Y", tipo: "PARADA" }),
+      item({ codigo: "Y", tipo: "INTERVENCION" }),
       item({ codigo: "X", tipo: "VALIDACION" }),
     ];
     const esperado = ["Y", "X", "A", "B", "Z"];
@@ -331,7 +331,7 @@ describe("armarBandeja", () => {
         ejecutado_en: "2026-11-24",
       },
     ],
-    paradas_abiertas: [
+    intervenciones_abiertas: [
       { id: "s1", codigo: "ST-1", equipo: "E2", inicio: "2026-11-24" },
     ],
   };
@@ -352,7 +352,7 @@ describe("armarBandeja", () => {
     expect(r.map((i) => `${i.tipo}:${i.codigo}`)).toEqual([
       "BACKLOG:BKL-2", // devuelto
       "PREVENTIVO:PM-3", // devuelto
-      "PARADA:ST-1", // ALTA, 2 días
+      "INTERVENCION:ST-1", // ALTA, 2 días
       "VALIDACION:BKL-3", // ALTA, sin atraso; empata con C-1 y gana por tipo
       "NEUMATICO:C-1", // ALTA, sin atraso
       "BACKLOG:BKL-1", // BAJA, 6 días
@@ -360,7 +360,7 @@ describe("armarBandeja", () => {
       "ENGRASE:E1", // sin criticidad, 4 días
       "VALIDACION:PM-4",
     ]);
-    expect(r.find((i) => i.codigo === "ST-1")?.href).toBe("/paradas/s1");
+    expect(r.find((i) => i.codigo === "ST-1")?.href).toBe("/intervenciones/s1");
     expect(r.find((i) => i.codigo === "PM-4")?.href).toBe("/preventivos/p4");
     expect(r.find((i) => i.codigo === "E1")?.href).toBe("/engrase/e1");
   });
@@ -417,8 +417,8 @@ describe("obtenerDashboard por rol", () => {
     equipos: [
       { estado_movilizacion: "MOVILIZADO", estado_operativo: "OPERATIVO" },
     ],
-    paradas_abiertas: [],
-    paradas_cerradas: [],
+    intervenciones_abiertas: [],
+    intervenciones_cerradas: [],
   };
   const llamadas: string[] = [];
   const repos = {

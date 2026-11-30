@@ -108,6 +108,9 @@ export const CODIGOS_PARADA: Record<string, string> = {
   MEJORATIVO: "Mejorativo",
   PREDICTIVO: "Predictivo",
   ENGRASE: "Engrase",
+  INSPECCION: "Inspección",
+  BACKLOG: "Backlog",
+  CAMPANA: "Campaña / boletín",
   OTROS: "Otros",
 };
 

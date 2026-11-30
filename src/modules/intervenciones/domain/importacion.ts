@@ -1,7 +1,7 @@
 import { HOROMETRO_MAX } from "@/modules/equipos/domain/horometro";
 import { duracionHoras, esFechaHora, type FechaHora } from "./duracion";
 
-export type FilaParada = {
+export type FilaIntervencion = {
   fila: number;
   idImportacion: string;
   equipo: string;
@@ -60,10 +60,41 @@ const ALIAS: Record<string, Campo> = {
   areademora: "areaDemora",
   areaparada: "areaParada",
   hallazgo: "hallazgo",
+  // Encabezados del Excel de Google Forms ("Respuestas de formulario").
+  motivodeparada: "motivo",
+  fechayhoradeparada: "inicio",
+  fechayhoradesalida: "fin",
+  horometrodeparada: "horoInicio",
+  horometrodesalida: "horoFin",
+  responsabledelademora: "areaDemora",
+  responsabledelaparada: "areaParada",
+  observaciones: "hallazgo",
 };
 
+// Motivos como los escribe el formulario → códigos del catálogo.
+const MOTIVO_FORMULARIO: Record<string, string> = {
+  mp1: "PM1",
+  mp2: "PM2",
+  mp3: "PM3",
+  mp4: "PM4",
+  lubricacion: "ENGRASE",
+  manttopredictivo: "PREDICTIVO",
+  manttomejorativo: "MEJORATIVO",
+  otro: "OTROS",
+};
+
+// ID estable a partir del contenido (FNV-1a): reimportar el mismo archivo no duplica.
+function idDeContenido(...partes: string[]): string {
+  let h = 0x811c9dc5;
+  for (const ch of partes.join("|")) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `GF-${h.toString(16).padStart(8, "0")}`;
+}
+
+// El ID es opcional: el Excel de Google Forms no lo trae y se arma del contenido.
 const OBLIGATORIAS: Campo[] = [
-  "id",
   "equipo",
   "motivo",
   "inicio",
@@ -122,7 +153,7 @@ function horometro(v: unknown): number | null {
 }
 
 export type Preparacion =
-  | { ok: true; validas: FilaParada[]; errores: ErrorFila[] }
+  | { ok: true; validas: FilaIntervencion[]; errores: ErrorFila[] }
   | { ok: false; error: string };
 
 // Valida cada fila del Excel (la fila 1 es el encabezado). Las malas se informan sin cortar el resto.
@@ -142,7 +173,7 @@ export function prepararImportacion(
   const faltan = OBLIGATORIAS.filter((c) => !indice.has(c));
   if (faltan.length) return { ok: false, error: "COLUMNAS" };
 
-  const validas: FilaParada[] = [];
+  const validas: FilaIntervencion[] = [];
   const errores: ErrorFila[] = [];
   const vistos = new Set<string>();
   filas.slice(1).forEach((celdas, i) => {
@@ -163,9 +194,8 @@ export function prepararImportacion(
     }
     if (textos.some((t) => t.length > 1000))
       return error("Algún texto es muy largo.");
-    const id = v("id");
-    if (!id || id.length > 60)
-      return error("Falta el ID de importación (máx. 60).");
+    const id = v("id") || idDeContenido(v("equipo"), v("inicio"), v("motivo"), v("horoInicio"));
+    if (id.length > 60) return error("El ID de importación es muy largo (máx. 60).");
     if (vistos.has(id))
       return error("El ID de importación se repite en el archivo.");
     vistos.add(id);
@@ -194,7 +224,7 @@ export function prepararImportacion(
       fila: n,
       idImportacion: id,
       equipo: v("equipo"),
-      motivo: v("motivo"),
+      motivo: MOTIVO_FORMULARIO[clave(v("motivo"))] ?? v("motivo"),
       inicio,
       fin,
       horometroInicio: hi,
@@ -203,7 +233,8 @@ export function prepararImportacion(
       responsable: v("responsable").slice(0, 120),
       areaDemora: v("areaDemora") || null,
       areaParada: v("areaParada") || null,
-      hallazgo: v("hallazgo") || null,
+      // "Materiales: …" es una nota de materiales, no un hallazgo: no genera backlog.
+      hallazgo: v("hallazgo") && !/^materiales\s*:/i.test(v("hallazgo")) ? v("hallazgo") : null,
     });
   });
   return { ok: true, validas, errores };

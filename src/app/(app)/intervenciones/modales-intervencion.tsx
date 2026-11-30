@@ -3,11 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import type {
-  OpcionesParada,
-  ParadaDetalle,
-} from "@/modules/paradas/application/repositorios";
-import { duracionHoras, esFechaHora } from "@/modules/paradas/domain/duracion";
-import { MAX_FOTOS_PARADA } from "@/modules/paradas/domain/revision-parada";
+  OpcionesIntervencion,
+  IntervencionDetalle,
+} from "@/modules/intervenciones/application/repositorios";
+import { MAX_FOTOS_INTERVENCION } from "@/modules/intervenciones/domain/revision-intervencion";
 import { CRITICIDADES } from "@/modules/trabajos/domain/backlog-estado";
 import { Campo } from "@/shared/ui/campo";
 import { boton, campo } from "@/shared/ui/estilos";
@@ -18,6 +17,7 @@ import {
 } from "@/shared/ui/formulario-modal";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
+import { alEnviar, type Yo } from "./formulario-f40";
 import {
   CampoFotos,
   Clave,
@@ -26,11 +26,10 @@ import {
 } from "../trabajos/modales-trabajo";
 import {
   backlogHallazgoAction,
-  cerrarAction,
   importarAction,
   iniciarAction,
   type EstadoImportacion,
-  type EstadoParada,
+  type EstadoIntervencion,
 } from "./actions";
 
 const EXTERNO = "__externo__";
@@ -54,27 +53,30 @@ function ConfirmarCruce({ visible }: { visible?: boolean }) {
 export function ModalIniciar({
   opciones,
   ahora,
+  yo,
 }: {
-  opciones: OpcionesParada;
+  opciones: OpcionesIntervencion;
   ahora: string;
+  yo: Yo;
 }) {
   const m = useModal();
   return (
     <>
       <button type="button" onClick={m.abrir} className={boton.primario}>
         <IconoMas width={18} height={18} />
-        Registrar parada
+        Iniciar parada
       </button>
       <Modal
         abierto={m.abierto}
         onCerrar={m.cerrar}
-        titulo="Registrar parada"
+        titulo="Iniciar parada"
         descripcion="El equipo queda «en mantenimiento» hasta que se cierre su última parada abierta."
       >
         <FormIniciar
           key={m.vez}
           opciones={opciones}
           ahora={ahora}
+          yo={yo}
           onCerrar={m.cerrar}
         />
       </Modal>
@@ -85,32 +87,45 @@ export function ModalIniciar({
 function FormIniciar({
   opciones,
   ahora,
+  yo,
   onCerrar,
 }: {
-  opciones: OpcionesParada;
+  opciones: OpcionesIntervencion;
   ahora: string;
+  yo: Yo;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoParada>(
+  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
     iniciarAction,
     onCerrar,
   );
+  const tecnico = yo.rol === "TECNICO";
+  const mci = opciones.motivos.find((x) => x.codigo === "MCI");
   const v = estado.valores ?? {
     equipoId: "",
-    motivoId: "",
+    motivoId: mci?.id ?? "",
+    tipoParada: "NO_PLANIFICADA",
+    turno: "DIA",
+    lugarId: "",
+    frenteId: "",
     inicio: ahora,
     horometroInicio: "",
-    responsableId: "",
+    responsableId: tecnico ? (yo.personaId ?? "") : "",
     responsableExterno: "",
+    sintoma: "",
   };
   const e = estado.errores ?? {};
   const [equipoId, setEquipoId] = useState(v.equipoId);
   const [motivoId, setMotivoId] = useState(v.motivoId);
   const [externo, setExterno] = useState(!!v.responsableExterno);
+  const [tipoParada, setTipoParada] = useState(v.tipoParada);
+  const [lugarId, setLugarId] = useState(v.lugarId);
+  const [frenteId, setFrenteId] = useState(v.frenteId);
+  const [horometro, setHorometro] = useState(v.horometroInicio);
   const equipo = opciones.equipos.find((x) => x.id === equipoId);
   const motivo = opciones.motivos.find((x) => x.id === motivoId);
   return (
-    <form action={conFotos(enviar)} noValidate>
+    <form onSubmit={alEnviar(conFotos(enviar))} noValidate>
       <Clave />
       <div className="grid gap-5 p-6 sm:grid-cols-2">
         <Campo id="equipoId" label="Equipo" error={e.equipoId}>
@@ -118,7 +133,15 @@ function FormIniciar({
             id="equipoId"
             name="equipoId"
             value={equipoId}
-            onChange={(ev) => setEquipoId(ev.currentTarget.value)}
+            onChange={(ev) => {
+              const id = ev.currentTarget.value;
+              setEquipoId(id);
+              const eq = opciones.equipos.find((x) => x.id === id);
+              // Horómetro actual y frente/lugar de su última intervención, solo si están vacíos.
+              if (eq && !horometro) setHorometro(String(eq.horometro));
+              if (eq?.frenteId && !frenteId) setFrenteId(eq.frenteId);
+              if (eq?.lugarId && !lugarId) setLugarId(eq.lugarId);
+            }}
             className={campo}
           >
             <option value="">Elige…</option>
@@ -126,7 +149,7 @@ function FormIniciar({
               .filter((x) => x.movilizado)
               .map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.codigo}
+                  {x.codigo} · {x.categoria}
                 </option>
               ))}
           </select>
@@ -147,13 +170,69 @@ function FormIniciar({
             id="motivoId"
             name="motivoId"
             value={motivoId}
-            onChange={(ev) => setMotivoId(ev.currentTarget.value)}
+            onChange={(ev) => {
+              const id = ev.currentTarget.value;
+              setMotivoId(id);
+              const mo = opciones.motivos.find((x) => x.id === id);
+              if (mo) setTipoParada(mo.esPlanificado ? "PLANIFICADA" : "NO_PLANIFICADA");
+            }}
             className={campo}
           >
             <option value="">Elige…</option>
             {opciones.motivos.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.codigo} — {x.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <Campo id="tipoParada" label="Tipo de parada" error={e.tipoParada}>
+          <select
+            id="tipoParada"
+            name="tipoParada"
+            value={tipoParada}
+            onChange={(ev) => setTipoParada(ev.currentTarget.value)}
+            className={campo}
+          >
+            <option value="PLANIFICADA">Planificada</option>
+            <option value="NO_PLANIFICADA">No planificada</option>
+            <option value="OTROS">Otros</option>
+          </select>
+        </Campo>
+        <Campo id="turno" label="Turno">
+          <select id="turno" name="turno" defaultValue={v.turno} className={campo}>
+            <option value="DIA">Día</option>
+            <option value="NOCHE">Noche</option>
+          </select>
+        </Campo>
+        <Campo id="frenteId" label="Proyecto / frente" error={e.frenteId}>
+          <select
+            id="frenteId"
+            name="frenteId"
+            value={frenteId}
+            onChange={(ev) => setFrenteId(ev.currentTarget.value)}
+            className={campo}
+          >
+            <option value="">Elige…</option>
+            {opciones.frentes.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <Campo id="lugarId" label="Lugar de intervención" error={e.lugarId}>
+          <select
+            id="lugarId"
+            name="lugarId"
+            value={lugarId}
+            onChange={(ev) => setLugarId(ev.currentTarget.value)}
+            className={campo}
+          >
+            <option value="">Elige…</option>
+            {opciones.lugares.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.nombre}
               </option>
             ))}
           </select>
@@ -182,10 +261,15 @@ function FormIniciar({
             id="horometroInicio"
             name="horometroInicio"
             inputMode="decimal"
-            defaultValue={v.horometroInicio}
+            value={horometro}
+            onChange={(ev) => setHorometro(ev.currentTarget.value)}
             className={`${campo} tabular-nums`}
           />
         </Campo>
+        {tecnico ? (
+          <input type="hidden" name="responsableId" value={yo.personaId ?? ""} />
+        ) : (
+          <>
         <Campo
           id="responsableId"
           label="Responsable"
@@ -216,7 +300,18 @@ function FormIniciar({
             max={120}
           />
         )}
-        <CampoFotos restantes={MAX_FOTOS_PARADA} />
+          </>
+        )}
+        <Texto
+          id="sintoma"
+          label="Síntoma / falla reportada"
+          valor={v.sintoma}
+          error={e.sintoma}
+          max={2000}
+          opcional
+          largo
+        />
+        <CampoFotos restantes={MAX_FOTOS_INTERVENCION} />
         <ConfirmarCruce visible={estado.cruce} />
       </div>
       <PieFormulario
@@ -229,170 +324,7 @@ function FormIniciar({
   );
 }
 
-export function ModalCerrar({
-  parada,
-  areas,
-  ahora,
-}: {
-  parada: ParadaDetalle;
-  areas: OpcionesParada["areas"];
-  ahora: string;
-}) {
-  const m = useModal();
-  return (
-    <>
-      <button type="button" onClick={m.abrir} className={boton.primario}>
-        Cerrar parada
-      </button>
-      <Modal
-        abierto={m.abierto}
-        onCerrar={m.cerrar}
-        titulo={`Cerrar ${parada.codigo}`}
-        descripcion="Hora de salida, horómetro y la tarea realizada."
-      >
-        <FormCerrar
-          key={m.vez}
-          parada={parada}
-          areas={areas}
-          ahora={ahora}
-          onCerrar={m.cerrar}
-        />
-      </Modal>
-    </>
-  );
-}
-
-function FormCerrar({
-  parada: p,
-  areas,
-  ahora,
-  onCerrar,
-}: {
-  parada: ParadaDetalle;
-  areas: OpcionesParada["areas"];
-  ahora: string;
-  onCerrar: () => void;
-}) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoParada>(
-    cerrarAction,
-    onCerrar,
-  );
-  const v = estado.valores ?? {
-    fin: ahora,
-    horometroFin: String(p.horometroInicio),
-    descripcion: "",
-    areaDemoraId: "",
-    areaParadaId: "",
-    hallazgo: "",
-  };
-  const e = estado.errores ?? {};
-  const [fin, setFin] = useState(v.fin);
-  const horas = esFechaHora(fin) ? duracionHoras(p.inicio, fin) : null;
-  const restantes = MAX_FOTOS_PARADA - p.fotos.length;
-  const area = (tipo: "DEMORA" | "PARADA") =>
-    areas.filter((a) => a.tipo === tipo);
-  return (
-    <form action={conFotos(enviar)} noValidate>
-      <input type="hidden" name="paradaId" value={p.id} />
-      <Clave />
-      <div className="grid gap-5 p-6 sm:grid-cols-2">
-        <Campo
-          id="fin"
-          label="Fecha y hora de salida"
-          error={e.fin}
-          ayuda={
-            horas !== null && horas > 0
-              ? `Duración: ${nf.format(horas)} h`
-              : undefined
-          }
-        >
-          <input
-            id="fin"
-            name="fin"
-            type="datetime-local"
-            min={p.inicio}
-            max={ahora}
-            value={fin}
-            onChange={(ev) => setFin(ev.currentTarget.value)}
-            className={campo}
-          />
-        </Campo>
-        <Campo
-          id="horometroFin"
-          label="Horómetro de salida"
-          error={e.horometroFin}
-          ayuda={`Al parar: ${nf.format(p.horometroInicio)}`}
-        >
-          <input
-            id="horometroFin"
-            name="horometroFin"
-            inputMode="decimal"
-            defaultValue={v.horometroFin}
-            className={`${campo} tabular-nums`}
-          />
-        </Campo>
-        <Texto
-          id="descripcion"
-          label="Tarea realizada"
-          valor={v.descripcion}
-          error={e.descripcion}
-          max={1000}
-          largo
-        />
-        <Campo id="areaParadaId" label="Área de parada" opcional>
-          <select
-            id="areaParadaId"
-            name="areaParadaId"
-            defaultValue={v.areaParadaId}
-            className={campo}
-          >
-            <option value="">—</option>
-            {area("PARADA").map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.nombre}
-              </option>
-            ))}
-          </select>
-        </Campo>
-        <Campo id="areaDemoraId" label="Área de demora" opcional>
-          <select
-            id="areaDemoraId"
-            name="areaDemoraId"
-            defaultValue={v.areaDemoraId}
-            className={campo}
-          >
-            <option value="">—</option>
-            {area("DEMORA").map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.nombre}
-              </option>
-            ))}
-          </select>
-        </Campo>
-        <Texto
-          id="hallazgo"
-          label="Hallazgo"
-          valor={v.hallazgo}
-          error={e.hallazgo}
-          max={1000}
-          opcional
-          largo
-          ayuda="Algo que hay que corregir después: luego puedes pasarlo a backlog."
-        />
-        {restantes > 0 && <CampoFotos restantes={restantes} />}
-        <ConfirmarCruce visible={estado.cruce} />
-      </div>
-      <PieFormulario
-        estado={estado}
-        pendiente={pendiente}
-        texto="Cerrar parada"
-        onCerrar={onCerrar}
-      />
-    </form>
-  );
-}
-
-export function ModalBacklogHallazgo({ parada }: { parada: ParadaDetalle }) {
+export function ModalBacklogHallazgo({ intervencion }: { intervencion: IntervencionDetalle }) {
   const m = useModal();
   return (
     <>
@@ -403,19 +335,19 @@ export function ModalBacklogHallazgo({ parada }: { parada: ParadaDetalle }) {
         abierto={m.abierto}
         onCerrar={m.cerrar}
         titulo="Crear backlog desde el hallazgo"
-        descripcion={parada.hallazgo ?? undefined}
+        descripcion={intervencion.hallazgo ?? undefined}
       >
-        <FormBacklog key={m.vez} paradaId={parada.id} onCerrar={m.cerrar} />
+        <FormBacklog key={m.vez} intervencionId={intervencion.id} onCerrar={m.cerrar} />
       </Modal>
     </>
   );
 }
 
 function FormBacklog({
-  paradaId,
+  intervencionId,
   onCerrar,
 }: {
-  paradaId: string;
+  intervencionId: string;
   onCerrar: () => void;
 }) {
   const [estado, enviar, pendiente] = useAccionModal(
@@ -425,7 +357,7 @@ function FormBacklog({
   const e = estado.errores ?? {};
   return (
     <form action={enviar} noValidate>
-      <input type="hidden" name="paradaId" value={paradaId} />
+      <input type="hidden" name="intervencionId" value={intervencionId} />
       <div className="grid gap-5 p-6 sm:grid-cols-2">
         <Texto
           id="componente"
@@ -460,7 +392,7 @@ function FormBacklog({
 }
 
 const COLUMNAS: [string, string][] = [
-  ["ID_IMPORTACION", "Único por fila. Si ya se importó, se omite."],
+  ["ID_IMPORTACION", "Opcional. Sin él se arma del contenido: importar el mismo archivo no duplica. También acepta el Excel de Google Forms (Respuestas de formulario)."],
   ["EQUIPO", "Código de un equipo ya registrado."],
   ["MOTIVO", "Código (MCI, PM1…) o nombre del motivo."],
   ["INICIO · FIN", "Fecha y hora: 2026-11-19 08:30 o 19/11/2026 08:30."],
@@ -468,7 +400,7 @@ const COLUMNAS: [string, string][] = [
   ["DESCRIPCION", "Tarea realizada."],
   ["RESPONSABLE", "Nombre y apellido, o el del externo."],
   ["AREA_DEMORA · AREA_PARADA", "Opcionales. Nombre del área."],
-  ["HALLAZGO", "Opcional. Crea un backlog con origen parada."],
+  ["HALLAZGO", "Opcional. Crea un backlog con origen intervención."],
 ];
 
 export function ModalImportar() {
@@ -486,8 +418,8 @@ export function ModalImportar() {
       <Modal
         abierto={m.abierto}
         onCerrar={cerrar}
-        titulo="Importar paradas desde Excel"
-        descripcion="Paradas ya cerradas del historial. Importar el mismo archivo dos veces no duplica nada."
+        titulo="Importar intervenciones desde Excel"
+        descripcion="Intervenciones ya cerradas del historial. Importar el mismo archivo dos veces no duplica nada."
       >
         <FormImportar key={m.vez} onCerrar={cerrar} />
       </Modal>

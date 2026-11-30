@@ -37,6 +37,8 @@ export type Recurso =
   | "informes_validados"
   | "informes_sin_validar"
   | "reportes"
+  // Registro de intervenciones (F-40). Qué filas ve cada uno lo decide la base (RLS).
+  | "intervenciones"
   // Plan y registros de engrase. El aviso de la empresa va aparte: solo el planificador.
   | "engrase"
   | "aviso_engrase"
@@ -69,6 +71,7 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     informes_validados: LEER,
     informes_sin_validar: LEER,
     reportes: LEER,
+    intervenciones: TODO,
     engrase: ESCRIBIR,
     aviso_engrase: ["leer", "editar"],
     neumaticos: ESCRIBIR,
@@ -86,6 +89,7 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     informes_validados: LEER,
     informes_sin_validar: LEER,
     reportes: LEER,
+    intervenciones: ESCRIBIR,
     engrase: ESCRIBIR,
     neumaticos: ESCRIBIR,
     costos_neumaticos: LEER,
@@ -96,6 +100,8 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     catalogos: LEER,
     trabajos: ESCRIBIR,
     informes_validados: LEER,
+    // Corrige solo las suyas: lo revisa la base y puedeCorregir.
+    intervenciones: ESCRIBIR,
     engrase: ["leer", "crear"],
     // Opera y mide, pero no carga cubiertas ni ve costos.
     neumaticos: ["leer", "crear"],
@@ -111,6 +117,7 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     informes_validados: LEER,
     informes_sin_validar: LEER,
     reportes: LEER,
+    intervenciones: LEER,
     engrase: LEER,
     neumaticos: LEER,
     costos_neumaticos: LEER,

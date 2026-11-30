@@ -25,7 +25,7 @@ export const ORIGENES_LECTURA = {
   IMPORTACION: "Importación",
   BACKLOG: "Backlog / OT",
   PREVENTIVO: "Preventivo",
-  PARADA: "Parada",
+  INTERVENCION: "Intervención",
   ENGRASE: "Engrase",
   NEUMATICO: "Neumático",
 } as const;

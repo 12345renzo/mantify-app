@@ -97,7 +97,7 @@ export default function LoginPage() {
           </h1>
           <p className="mt-4 max-w-md text-[14.5px] leading-relaxed text-[var(--fuerte-muted)]">
             Mantify ordena el mantenimiento de equipos pesados: horómetros,
-            órdenes de trabajo, preventivos y paradas en un solo lugar.
+            órdenes de trabajo, preventivos e intervenciones en un solo lugar.
           </p>
           <ul className="mt-7 flex flex-col gap-0.5">
             {PUNTOS.map(({ icono: Icono, color, titulo, texto }, i) => (

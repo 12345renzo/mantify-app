@@ -2,7 +2,7 @@ import type { Criticidad } from "@/modules/trabajos/domain/backlog-estado";
 
 // Orden fijo de desempate entre tipos, el mismo en que el corte 10 los lista.
 export const TIPOS_BANDEJA = [
-  "PARADA",
+  "INTERVENCION",
   "VALIDACION",
   "BACKLOG",
   "PREVENTIVO",

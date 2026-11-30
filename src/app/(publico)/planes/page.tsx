@@ -27,7 +27,7 @@ const FUNCIONES: Record<string, { resumen: string; funciones: string[] }> = {
       "Equipos, movilización y horómetro",
       "Backlogs con OT, RM, RQ, firma y validación",
       "Preventivos PM1 a PM4 con alerta a 7 días",
-      "Paradas, reporte diario y mensual, importación Excel",
+      "Registro de intervenciones, reporte diario y mensual, importación Excel",
       "Engrase con puntos editables",
       "Neumáticos: medidas, cocadas, montajes y rotaciones",
       "Dashboard por rol y ranking de fallas",

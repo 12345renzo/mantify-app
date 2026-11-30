@@ -23,6 +23,10 @@ import {
 } from "@/modules/trabajos/ui/formato";
 import { puede } from "@/modules/identidad/domain/permisos";
 import { hoyEn } from "@/shared/kernel/fechas";
+import { opcionesIntervencion } from "@/modules/intervenciones/application/casos-uso";
+import { ahoraEn } from "@/modules/intervenciones/domain/duracion";
+import { reposIntervenciones } from "@/modules/intervenciones/infrastructure";
+import { ModalF40 } from "../../intervenciones/formulario-f40";
 import { boton, cabeceraSeccion, tarjeta } from "@/shared/ui/estilos";
 import { formatoFecha, formatoFechaHora } from "@/shared/ui/formato";
 import { IconoAtras, IconoLlave } from "@/shared/ui/iconos";
@@ -79,9 +83,11 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { backlog: b, eventos, edicion, tieneFirma } = r.value;
   const hoy = hoyEn(r.value.zonaHoraria);
 
-  const [opciones, responsables] = await Promise.all([
+  const cierra = eventos.includes("CERRAR_RM");
+  const [opciones, responsables, opcionesF40] = await Promise.all([
     edicion.permitido ? opcionesTrabajo(actor, repos) : null,
     eventos.includes("ABRIR_OT") ? responsablesOt(actor, repos) : null,
+    cierra ? opcionesIntervencion(actor, await reposIntervenciones()) : null,
   ]);
   const dias = atraso(b, hoy);
   const antes = b.fotos.filter((f) => f.rol === "ANTES");
@@ -126,8 +132,17 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                 responsables={responsables.value}
               />
             )}
-            {eventos.includes("CERRAR_RM") && (
+            {cierra && (
               <ModalCerrar backlog={b} hoy={hoy} tieneFirma={tieneFirma} />
+            )}
+            {cierra && opcionesF40?.ok && (
+              <ModalF40
+                modo="ot"
+                opciones={opcionesF40.value}
+                backlog={{ id: b.id, codigo: b.codigo, equipo: b.equipo }}
+                ahora={ahoraEn(r.value.zonaHoraria)}
+                yo={{ rol: actor.rol, personaId: actor.personaId }}
+              />
             )}
             {eventos.includes("APROBAR") && (
               <ModalValidar backlogId={b.id} tieneFirma={tieneFirma} />

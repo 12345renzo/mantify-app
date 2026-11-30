@@ -12,7 +12,7 @@ const PROTEGIDAS = [
   "/equipos",
   "/trabajos",
   "/preventivos",
-  "/paradas",
+  "/intervenciones",
   "/engrase",
   "/neumaticos",
   "/reportes",

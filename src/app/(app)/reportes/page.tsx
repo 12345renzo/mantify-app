@@ -76,10 +76,10 @@ async function Contenido() {
 
         <section className={`${tarjeta} overflow-hidden`}>
           <div className={cabeceraSeccion}>
-            <h2 className="text-base font-semibold tracking-tight">Paradas</h2>
+            <h2 className="text-base font-semibold tracking-tight">Intervenciones</h2>
           </div>
           <div className="flex flex-wrap items-end gap-6 p-5 sm:px-6">
-            <form action="/api/paradas/diario" className="flex items-end gap-2">
+            <form action="/api/intervenciones/diario" className="flex items-end gap-2">
               <label className="text-xs text-muted">
                 Reporte diario (PDF)
                 <input
@@ -95,7 +95,7 @@ async function Contenido() {
               </button>
             </form>
             <form
-              action="/api/paradas/mensual"
+              action="/api/intervenciones/mensual"
               className="flex items-end gap-2"
             >
               <label className="text-xs text-muted">

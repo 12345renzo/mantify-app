@@ -5,28 +5,33 @@ import { exigirAccesoEnPagina } from "@/modules/acceso/infrastructure/sesion";
 import { sanearBusqueda } from "@/modules/equipos/application/casos-uso";
 import { puede } from "@/modules/identidad/domain/permisos";
 import {
-  opcionesParada,
-  rankingParadas,
-  reporteParadas,
-} from "@/modules/paradas/application/casos-uso";
-import { fechaUrl } from "@/modules/paradas/application/esquemas";
+  opcionesIntervencion,
+  rankingIntervenciones,
+  reporteIntervenciones,
+} from "@/modules/intervenciones/application/casos-uso";
+import { fechaUrl } from "@/modules/intervenciones/application/esquemas";
 import {
   COLUMNAS_DIARIO,
   filaDiario,
-} from "@/modules/paradas/application/reportes";
-import { ahoraEn } from "@/modules/paradas/domain/duracion";
-import { reposParadas } from "@/modules/paradas/infrastructure";
-import { programa } from "@/modules/preventivos/domain/preventivo-estado";
-import { hoyEn } from "@/shared/kernel/fechas";
-import { boton, campo, tarjeta } from "@/shared/ui/estilos";
+} from "@/modules/intervenciones/application/reportes";
+import { ahoraEn } from "@/modules/intervenciones/domain/duracion";
+import { reposIntervenciones } from "@/modules/intervenciones/infrastructure";
+import { puedeImportar, puedeValidar } from "@/modules/intervenciones/domain/acceso";
+import { fechaDe } from "@/modules/intervenciones/domain/duracion";
+import { diaPorDefecto, filtrar, resumen, tiraSemana } from "@/modules/intervenciones/domain/listado";
+import type { Intervencion } from "@/modules/intervenciones/application/repositorios";
+import { Paginacion, paginar } from "@/shared/ui/paginacion";
+import { hoyEn, sumarDias } from "@/shared/kernel/fechas";
+import { boton, campo, campo2, tarjeta } from "@/shared/ui/estilos";
 import { formatoFecha } from "@/shared/ui/formato";
-import { IconoParada } from "@/shared/ui/iconos";
+import { IconoIntervencion } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../encabezado";
-import { ModalImportar, ModalIniciar } from "./modales-parada";
+import { ModalF40 } from "./formulario-f40";
+import { ModalImportar, ModalIniciar } from "./modales-intervencion";
 
-export const metadata: Metadata = { title: "Paradas" };
+export const metadata: Metadata = { title: "Registro de intervenciones" };
 
-export default function ParadasPage({ searchParams }: PageProps<"/paradas">) {
+export default function IntervencionesPage({ searchParams }: PageProps<"/intervenciones">) {
   return (
     <Suspense
       fallback={
@@ -45,8 +50,8 @@ type Params = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 const VISTAS = {
-  abiertas: "Abiertas",
-  diario: "Reporte diario",
+  registro: "Registro",
+  validar: "Por validar",
   ranking: "Ranking de fallas",
 } as const;
 type Vista = keyof typeof VISTAS;
@@ -60,30 +65,40 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const actor = await exigirAccesoEnPagina({
     accion: "leer",
-    recurso: "trabajos",
+    recurso: "intervenciones",
   });
   const v = uno(params.vista);
-  const vista: Vista = v && v in VISTAS ? (v as Vista) : "abiertas";
+  const vista: Vista = v && v in VISTAS ? (v as Vista) : "registro";
   // Fecha y hora del servidor en la zona de Perú: el reloj del cliente no decide.
   const hoy = hoyEn("America/Lima");
   const ahora = ahoraEn("America/Lima");
-  const repos = await reposParadas();
-  const registra = puede(actor.rol, "crear", "trabajos");
-  const opciones = registra ? await opcionesParada(actor, repos) : null;
+  const repos = await reposIntervenciones();
+  const registra = puede(actor.rol, "crear", "intervenciones");
+  const opciones = registra ? await opcionesIntervencion(actor, repos) : null;
   if (opciones && !opciones.ok) throw opciones.error;
 
   return (
     <>
       <Encabezado
-        icono={IconoParada}
-        color="var(--mod-paradas)"
-        titulo="Paradas"
-        descripcion="Inicio y cierre de paradas, reporte diario, Excel mensual y ranking de fallas."
+        icono={IconoIntervencion}
+        color="var(--mod-intervenciones)"
+        titulo="Registro de intervenciones"
+        descripcion="Inicio y cierre de intervenciones (formato F-40), reporte diario, Excel mensual y ranking de fallas."
         acciones={
           opciones?.ok && (
             <>
-              {programa(actor.rol) && <ModalImportar />}
-              <ModalIniciar opciones={opciones.value} ahora={ahora} />
+              {puedeImportar(actor.rol) && <ModalImportar />}
+              <ModalIniciar
+                opciones={opciones.value}
+                ahora={ahora}
+                yo={{ rol: actor.rol, personaId: actor.personaId }}
+              />
+              <ModalF40
+                modo="registrar"
+                opciones={opciones.value}
+                ahora={ahora}
+                yo={{ rol: actor.rol, personaId: actor.personaId }}
+              />
             </>
           )
         }
@@ -96,7 +111,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         {(Object.keys(VISTAS) as Vista[]).map((clave) => (
           <Link
             key={clave}
-            href={clave === "abiertas" ? "?" : `?vista=${clave}`}
+            href={clave === "registro" ? "?" : `?vista=${clave}`}
             aria-current={vista === clave ? "page" : undefined}
             className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
               vista === clave
@@ -109,44 +124,44 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         ))}
       </nav>
 
-      {vista === "abiertas" && <Abiertas hoy={hoy} />}
-      {vista === "diario" && <Diario params={params} hoy={hoy} />}
+      {vista === "registro" && <Registro params={params} hoy={hoy} />}
+      {vista === "validar" && <PorValidar hoy={hoy} />}
       {vista === "ranking" && <Ranking params={params} hoy={hoy} />}
     </>
   );
 }
 
-async function Abiertas({ hoy }: { hoy: string }) {
-  const actor = await exigirAccesoEnPagina({
-    accion: "leer",
-    recurso: "trabajos",
-  });
-  const r = await reporteParadas(
+const VB: Record<string, { texto: string; clase: string }> = {
+  PENDIENTE: { texto: "V°B° pendiente", clase: "bg-warn-soft text-warn" },
+  APROBADO: { texto: "V°B° aprobado", clase: "bg-ok-soft text-ok" },
+  OBSERVADO: { texto: "Observado", clase: "bg-bad-soft text-bad" },
+};
+
+// Reportes que esperan V°B°: el supervisor ve los que se le asignaron; el planificador, todos.
+async function PorValidar({ hoy }: { hoy: string }) {
+  const actor = await exigirAccesoEnPagina({ accion: "leer", recurso: "intervenciones" });
+  const r = await reporteIntervenciones(
     actor,
-    { desde: hoy, hasta: hoy, abiertas: true },
-    await reposParadas(),
+    { desde: sumarDias(hoy, -365), hasta: hoy },
+    await reposIntervenciones(),
   );
   if (!r.ok) throw r.error;
-  const abiertas = r.value.filter((p) => p.estado === "ABIERTA");
+  const filas = r.value.filter((p) => p.vbEstado === "PENDIENTE" || p.vbEstado === "OBSERVADO");
+  const mias = filas.filter((p) => puedeValidar(actor, p));
   return (
     <section className={`${tarjeta} overflow-hidden`}>
-      {abiertas.length === 0 ? (
-        <p className="px-5 py-12 text-center text-sm text-muted">
-          No hay equipos parados en este momento.
-        </p>
+      <p className="px-5 py-3 text-sm text-muted sm:px-6">
+        {mias.length} {mias.length === 1 ? "reporte espera" : "reportes esperan"} tu V°B° ·{" "}
+        {filas.length - mias.length} pendientes u observados de otros.
+      </p>
+      {filas.length === 0 ? (
+        <p className="px-5 py-12 text-center text-sm text-muted">No hay reportes pendientes de V°B°.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto border-t border-border">
           <table className="w-full min-w-[44rem] text-sm">
             <thead className="bg-surface-2/70 text-left">
               <tr>
-                {[
-                  "Código",
-                  "Equipo",
-                  "Motivo",
-                  "Desde",
-                  "Horómetro",
-                  "Responsable",
-                ].map((t) => (
+                {["N°", "Equipo", "Motivo", "Salida", "Responsable", "Supervisor", "V°B°"].map((t) => (
                   <th key={t} className={th}>
                     {t}
                   </th>
@@ -154,32 +169,26 @@ async function Abiertas({ hoy }: { hoy: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {abiertas.map((p) => (
+              {filas.map((p) => (
                 <tr key={p.id} className="hover:bg-surface-2/50">
                   <td className={td}>
-                    <Link
-                      href={`/paradas/${p.id}`}
-                      className="font-mono font-semibold hover:text-primary"
-                    >
+                    <Link href={`/intervenciones/${p.id}`} className="font-mono font-semibold hover:text-primary">
                       {p.codigo}
                     </Link>
                   </td>
                   <td className={`${td} font-mono text-[12px]`}>{p.equipo}</td>
+                  <td className={td}>{p.motivoCodigo}</td>
+                  <td className={`${td} tabular-nums`}>{p.fin?.replace("T", " ") ?? "—"}</td>
+                  <td className={`${td} max-w-40 truncate`}>{p.responsable}</td>
+                  <td className={`${td} max-w-40 truncate`}>{p.supervisor ?? "—"}</td>
                   <td className={td}>
-                    {p.motivoCodigo}
-                    {!p.esPlanificado && (
-                      <span className="ml-2 rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">
-                        No planificada
+                    {p.vbEstado && (
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${VB[p.vbEstado].clase}`}>
+                        {VB[p.vbEstado].texto}
                       </span>
                     )}
+                    {puedeValidar(actor, p) && <span className="ml-2 text-xs font-semibold text-primary">Te toca</span>}
                   </td>
-                  <td className={`${td} tabular-nums`}>
-                    {p.inicio.replace("T", " ")}
-                  </td>
-                  <td className={`${td} font-mono text-[12px] tabular-nums`}>
-                    {nf.format(p.horometroInicio)}
-                  </td>
-                  <td className={`${td} max-w-40 truncate`}>{p.responsable}</td>
                 </tr>
               ))}
             </tbody>
@@ -190,162 +199,303 @@ async function Abiertas({ hoy }: { hoy: string }) {
   );
 }
 
-async function Diario({ params, hoy }: { params: Params; hoy: string }) {
-  const actor = await exigirAccesoEnPagina({
-    accion: "leer",
-    recurso: "trabajos",
-  });
-  const f = fechaUrl.safeParse(uno(params.fecha));
-  const fecha = f.success && f.data <= hoy ? f.data : hoy;
-  const buscar = sanearBusqueda(uno(params.q))?.toLowerCase() ?? null;
-  const tipo = uno(params.tipo);
-  const r = await reporteParadas(
-    actor,
-    { desde: fecha, hasta: fecha },
-    await reposParadas(),
-  );
+const MOTIVOS = ["PM1", "PM2", "PM3", "PM4", "MCI", "MCP", "MEJORATIVO", "PREDICTIVO", "ENGRASE", "INSPECCION", "BACKLOG", "CAMPANA", "OTROS"];
+const MODOS = { dia: "Día", mes: "Mes", todas: "Todas" } as const;
+type Modo = keyof typeof MODOS;
+const esMes = (m: string | undefined) => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+const finDeMes = (mes: string) => {
+  const [a, m] = mes.split("-").map(Number);
+  return `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
+
+// Lista principal: Día / Mes / Todas, chips de motivo, búsqueda, tira de 7 días, abiertas arriba y resumen del mes.
+async function Registro({ params, hoy }: { params: Params; hoy: string }) {
+  const actor = await exigirAccesoEnPagina({ accion: "leer", recurso: "intervenciones" });
+  const repos = await reposIntervenciones();
+  const m = uno(params.modo);
+  const modo: Modo = m && m in MODOS ? (m as Modo) : "dia";
+  const motivo = MOTIVOS.includes(uno(params.motivo) ?? "") ? uno(params.motivo)! : null;
+  const q = sanearBusqueda(uno(params.q));
+  const tabla = uno(params.tabla) === "1";
+  // Un año hacia atrás cubre la tira, "Todas", el salto al último día y el resumen del mes en curso.
+  const r = await reporteIntervenciones(actor, { desde: sumarDias(hoy, -365), hasta: hoy, abiertas: true }, repos);
   if (!r.ok) throw r.error;
-  const filas = r.value.filter(
-    (p) =>
-      (tipo !== "no" || !p.esPlanificado) &&
-      (tipo !== "si" || p.esPlanificado) &&
-      (!buscar ||
-        [p.codigo, p.equipo, p.motivoCodigo, p.responsable, p.descripcion ?? ""]
-          .join(" ")
-          .toLowerCase()
-          .includes(buscar)),
-  );
-  const horas = filas.reduce((s, p) => s + (p.duracionHoras ?? 0), 0);
+  const anio = r.value;
+  const f = fechaUrl.safeParse(uno(params.fecha));
+  const fecha = f.success && f.data <= hoy ? f.data : diaPorDefecto(anio, hoy);
+  const mesUrl = uno(params.mes);
+  const mes = esMes(mesUrl) && mesUrl! <= hoy.slice(0, 7) ? mesUrl! : fecha.slice(0, 7);
+  const [desde, hasta] =
+    modo === "dia" ? [fecha, fecha] : modo === "mes" ? [`${mes}-01`, finDeMes(mes)] : [sumarDias(hoy, -365), hoy];
+  // Un mes de hace más de un año se consulta aparte.
+  const base =
+    desde < sumarDias(hoy, -365)
+      ? await reporteIntervenciones(actor, { desde, hasta }, repos).then((x) => (x.ok ? x.value : []))
+      : anio;
+  const enRango = base.filter((p) => p.estado === "CERRADA" && fechaDe(p.inicio) >= desde && fechaDe(p.inicio) <= hasta);
+  const filas = filtrar(enRango, { motivo, q });
+  // Mes y Todas: de la más reciente a la más antigua; el día, en orden de parada.
+  if (modo !== "dia") filas.reverse();
+  const pag = paginar(filas, params.pag);
+  const abiertas = filtrar(anio.filter((p) => p.estado === "ABIERTA"), { motivo, q });
+  const mesResumen = modo === "mes" ? mes : fecha.slice(0, 7);
+  const res = resumen(base.filter((p) => fechaDe(p.inicio).startsWith(mesResumen)));
+  const horas = filas.reduce((x, p) => x + (p.duracionHoras ?? 0), 0);
+  const url = (cambios: Record<string, string | null>) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries({ modo, fecha: modo === "dia" ? fecha : null, mes: modo === "mes" ? mes : null, motivo, q, tabla: tabla ? "1" : null, ...cambios })) {
+      if (v) qs.set(k, v);
+    }
+    return `?${qs.toString()}`;
+  };
+  const chip = (activo: boolean) =>
+    `rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${activo ? "border-primary bg-primary-soft text-fg" : "border-border text-muted hover:text-fg"}`;
+  const titulo =
+    modo === "dia" ? `Intervenciones del ${formatoFecha(fecha)}` : modo === "mes" ? `Intervenciones de ${nombreMes(mes)}` : "Todas las intervenciones (último año)";
 
   return (
-    <section className={`${tarjeta} overflow-hidden`}>
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
-        <form className="flex flex-wrap items-end gap-2" role="search">
-          <input type="hidden" name="vista" value="diario" />
-          <label className="text-xs text-muted">
-            Día
-            <input
-              name="fecha"
-              type="date"
-              max={hoy}
-              defaultValue={fecha}
-              className={`${campo} mt-1`}
-            />
-          </label>
-          <label className="text-xs text-muted">
-            Tipo
-            <select
-              name="tipo"
-              defaultValue={tipo ?? ""}
-              className={`${campo} mt-1`}
-            >
-              <option value="">Todas</option>
-              <option value="no">No planificadas</option>
-              <option value="si">Planificadas</option>
-            </select>
-          </label>
-          <label className="text-xs text-muted">
-            Buscar
+    <div className="flex flex-col gap-5">
+      <section className={`${tarjeta} flex flex-col gap-4 p-5 sm:p-6`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <nav aria-label="Período" className="inline-flex rounded-lg border border-border bg-surface p-1">
+            {(Object.keys(MODOS) as Modo[]).map((k) => (
+              <Link
+                key={k}
+                href={url({ modo: k, pag: null })}
+                aria-current={modo === k ? "page" : undefined}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${modo === k ? "bg-primary-soft text-fg" : "text-muted hover:text-fg"}`}
+              >
+                {MODOS[k]}
+              </Link>
+            ))}
+          </nav>
+          {modo === "dia" && (
+            <>
+              <Link href={url({ fecha: sumarDias(fecha, -1) })} className={boton.secundario} aria-label="Día anterior">
+                ◀
+              </Link>
+              {fecha < hoy ? (
+                <Link href={url({ fecha: sumarDias(fecha, 1) })} className={boton.secundario} aria-label="Día siguiente">
+                  ▶
+                </Link>
+              ) : (
+                <span className={`${boton.secundario} pointer-events-none opacity-50`} aria-hidden>
+                  ▶
+                </span>
+              )}
+            </>
+          )}
+          <form className="flex flex-wrap items-end gap-2" role="search">
+            <input type="hidden" name="modo" value={modo} />
+            {motivo && <input type="hidden" name="motivo" value={motivo} />}
+            {tabla && <input type="hidden" name="tabla" value="1" />}
+            {modo === "dia" && (
+              <input name="fecha" type="date" max={hoy} defaultValue={fecha} aria-label="Día" className={campo2} />
+            )}
+            {modo === "mes" && (
+              <input name="mes" type="month" max={hoy.slice(0, 7)} defaultValue={mes} aria-label="Mes" className={campo2} />
+            )}
             <input
               name="q"
               type="search"
               maxLength={40}
-              defaultValue={uno(params.q) ?? ""}
-              placeholder="Código, equipo, tarea…"
-              className={`${campo} mt-1 sm:w-56`}
+              defaultValue={q ?? ""}
+              placeholder="N°, código, sistema, responsable…"
+              aria-label="Buscar"
+              className={`${campo} sm:w-64`}
             />
-          </label>
-          <button type="submit" className={boton.secundario}>
-            Ver
-          </button>
-        </form>
-        <div className="flex flex-wrap items-end gap-2">
-          <a
-            href={`/api/paradas/diario?fecha=${fecha}`}
-            className={boton.secundario}
-            download
-          >
-            PDF del día
-          </a>
-          <form action="/api/paradas/mensual" className="flex items-end gap-2">
-            <label className="text-xs text-muted">
-              Mes
-              <input
-                name="mes"
-                type="month"
-                max={hoy.slice(0, 7)}
-                defaultValue={fecha.slice(0, 7)}
-                className={`${campo} mt-1`}
-              />
-            </label>
             <button type="submit" className={boton.secundario}>
-              Excel mensual
+              Ver
             </button>
           </form>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Link href={url({ tabla: tabla ? null : "1" })} className={boton.secundario}>
+              {tabla ? "Tarjetas" : "Tabla"}
+            </Link>
+            <a href={`/api/intervenciones/diario?fecha=${fecha}`} className={boton.secundario} download>
+              PDF día
+            </a>
+            <a href={`/api/intervenciones/mensual?mes=${mesResumen}`} className={boton.secundario} download>
+              Excel
+            </a>
+          </div>
         </div>
-      </div>
-      <p className="px-5 py-3 text-sm text-muted sm:px-6">
-        {formatoFecha(fecha)} · {filas.length}{" "}
-        {filas.length === 1 ? "intervención" : "intervenciones"} ·{" "}
-        {nf.format(horas)} h paradas
-        {filas.length !== r.value.length && ` (de ${r.value.length} del día)`}
-      </p>
-      {filas.length === 0 ? (
-        <p className="px-5 py-12 text-center text-sm text-muted">
-          Sin paradas para este día y filtro.
-        </p>
-      ) : (
-        <div className="overflow-x-auto border-t border-border">
-          <table className="w-full min-w-[64rem] text-sm">
-            <thead className="bg-surface-2/70 text-left">
-              <tr>
-                {COLUMNAS_DIARIO.map((c) => (
-                  <th key={c.titulo} className={th}>
-                    {c.titulo}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filas.map((p) => (
-                <tr key={p.id} className="hover:bg-surface-2/50">
-                  {filaDiario(p).map((celda, i) => (
-                    <td
-                      key={i}
-                      className={`${td} ${i === 9 ? "max-w-64 truncate" : "whitespace-nowrap"}`}
-                    >
-                      {i === 0 ? (
-                        <Link
-                          href={`/paradas/${p.id}`}
-                          className="font-mono font-semibold hover:text-primary"
-                        >
-                          {celda}
-                        </Link>
-                      ) : (
-                        celda
-                      )}
-                    </td>
+        <div className="flex flex-wrap gap-1.5" aria-label="Motivo">
+          <Link href={url({ motivo: null, pag: null })} className={chip(!motivo)}>
+            Todos
+          </Link>
+          {MOTIVOS.map((c) => (
+            <Link key={c} href={url({ motivo: c, pag: null })} className={chip(motivo === c)}>
+              {c}
+            </Link>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5" aria-label="Últimos 7 días">
+          {tiraSemana(anio, hoy).map((d) => (
+            <Link
+              key={d.dia}
+              href={url({ modo: "dia", fecha: d.dia, pag: null })}
+              className={`rounded-lg border px-2.5 py-1 text-xs tabular-nums ${modo === "dia" && d.dia === fecha ? "border-warn bg-warn-soft font-semibold" : "border-border text-muted hover:text-fg"}`}
+            >
+              {ddmm(d.dia)} · {d.n}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {abiertas.length > 0 && (
+        <section className={`${tarjeta} overflow-hidden border-bad/50`}>
+          <h2 className="border-b border-border px-5 py-3 text-sm font-semibold text-bad sm:px-6">
+            Paradas abiertas ({abiertas.length})
+          </h2>
+          <ul className="divide-y divide-border">
+            {abiertas.map((p) => (
+              <Tarjeta key={p.id} p={p} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className={`${tarjeta} overflow-hidden`}>
+        <h2 className="border-b border-border px-5 py-3 text-sm font-semibold sm:px-6">
+          {titulo} · {filas.length} · {nf.format(horas)} h{(motivo || q) && " (filtrado)"}
+        </h2>
+        {filas.length === 0 ? (
+          <p className="px-5 py-12 text-center text-sm text-muted">
+            No hay intervenciones con esos criterios. Usa Mes o Todas para ver más.
+          </p>
+        ) : tabla ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[64rem] text-sm">
+              <thead className="bg-surface-2/70 text-left">
+                <tr>
+                  {[...COLUMNAS_DIARIO.map((c) => c.titulo), "V°B°"].map((t) => (
+                    <th key={t} className={th}>
+                      {t}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pag.items.map((p) => (
+                  <tr key={p.id} className="hover:bg-surface-2/50">
+                    {filaDiario(p).map((celda, i) => (
+                      <td key={i} className={`${td} ${i === 9 ? "max-w-64 truncate" : "whitespace-nowrap"}`}>
+                        {i === 0 ? (
+                          <Link href={`/intervenciones/${p.id}`} className="font-mono font-semibold hover:text-primary">
+                            {celda}
+                          </Link>
+                        ) : (
+                          celda
+                        )}
+                      </td>
+                    ))}
+                    <td className={td}>{p.vbEstado ? VB[p.vbEstado].texto : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {pag.items.map((p) => (
+              <Tarjeta key={p.id} p={p} valida={puedeValidar(actor, p)} />
+            ))}
+          </ul>
+        )}
+        <Paginacion param="pag" params={params} pagina={pag.pagina} paginas={pag.paginas} total={pag.total} />
+      </section>
+
+      <section className={`${tarjeta} px-5 py-4 text-sm sm:px-6`}>
+        <p className="font-semibold">
+          Resumen de {nombreMes(mesResumen)} — {res.cantidad} {res.cantidad === 1 ? "intervención" : "intervenciones"} ·{" "}
+          {nf.format(res.horas)} h · {res.planificadas}% planificadas
+        </p>
+        {res.porMotivo.length > 0 && (
+          <p className="mt-1 text-muted">{res.porMotivo.map((x) => `${x.motivo}: ${nf.format(x.horas)} h`).join(" · ")}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+const COLOR_MOTIVO = (c: string) =>
+  c === "MCI" ? "bg-bad-soft text-bad" : c === "ENGRASE" ? "bg-ok-soft text-ok" : "bg-primary-soft text-fg";
+
+function Tarjeta({ p, valida }: { p: Intervencion; valida?: boolean }) {
+  const abierta = p.estado === "ABIERTA";
+  const tareas = (p.descripcion ?? "").split("\n").filter(Boolean).slice(0, 3);
+  const meta = [
+    `Resp. ${p.responsable}`,
+    p.frente && `Frente ${p.frente}`,
+    p.lugar && `Lugar ${p.lugar}`,
+    `Horóm. ${nf.format(p.horometroInicio)} → ${p.horometroFin === null ? "…" : nf.format(p.horometroFin)}`,
+    p.areaDemora && `Demora ${p.areaDemora}`,
+    p.areaParada && `Parada ${p.areaParada}`,
+  ].filter(Boolean);
+  return (
+    <li className="flex flex-col gap-1.5 px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`/intervenciones/${p.id}`} className="font-mono text-sm font-semibold hover:text-primary">
+          {p.codigo}
+        </Link>
+        <span className="font-mono text-sm font-semibold text-warn">{p.equipo}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${COLOR_MOTIVO(p.motivoCodigo)}`}>{p.motivoCodigo}</span>
+        {abierta && <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">PARADA ABIERTA</span>}
+        {p.vbEstado && (
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${VB[p.vbEstado].clase}`}>{VB[p.vbEstado].texto}</span>
+        )}
+        <span className="ml-auto flex gap-2 text-xs">
+          <Link href={`/intervenciones/${p.id}`} className={boton.fantasma}>
+            Ver
+          </Link>
+          {!abierta && (
+            <a href={`/api/intervenciones/${p.id}/pdf`} target="_blank" rel="noreferrer" className={boton.fantasma}>
+              PDF
+            </a>
+          )}
+        </span>
+      </div>
+      <p className="text-sm text-muted tabular-nums">
+        {p.inicio.slice(11)} → {abierta ? "en curso" : p.fin?.slice(11)}
+        {p.duracionHoras !== null && ` · ${nf.format(p.duracionHoras)} h`} ·{" "}
+        {p.tipoParada === "PLANIFICADA" ? "Planificada" : p.tipoParada === "OTROS" ? "Otros" : "No planificada"}
+        {p.sistema && ` · ${p.sistema}`}
+      </p>
+      {tareas.length > 0 && (
+        <ul className="text-sm">
+          {tareas.map((t, i) => (
+            <li key={i}>- {t}</li>
+          ))}
+        </ul>
       )}
-    </section>
+      {(p.observaciones || p.sintoma) && <p className="text-sm">📌 {p.observaciones ?? p.sintoma}</p>}
+      <p className="text-xs text-muted">{meta.join(" · ")}</p>
+      {p.vbEstado === "OBSERVADO" && p.vbNota && (
+        <p className="text-xs text-bad">Observado: {p.vbNota} — corrígelo con Editar.</p>
+      )}
+      {valida && (
+        <Link href={`/intervenciones/${p.id}`} className={`${boton.primario} self-start`}>
+          Dar V°B°
+        </Link>
+      )}
+    </li>
   );
 }
 
 async function Ranking({ params, hoy }: { params: Params; hoy: string }) {
   const actor = await exigirAccesoEnPagina({
     accion: "leer",
-    recurso: "trabajos",
+    recurso: "intervenciones",
   });
   const d = fechaUrl.safeParse(uno(params.desde));
   const h = fechaUrl.safeParse(uno(params.hasta));
   const hasta = h.success && h.data <= hoy ? h.data : hoy;
   const desde = d.success && d.data <= hasta ? d.data : `${hoy.slice(0, 7)}-01`;
-  const r = await rankingParadas(actor, { desde, hasta }, await reposParadas());
+  const r = await rankingIntervenciones(actor, { desde, hasta }, await reposIntervenciones());
   return (
     <section className={`${tarjeta} overflow-hidden`}>
       <form

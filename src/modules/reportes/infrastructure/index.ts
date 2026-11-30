@@ -5,8 +5,8 @@ import { listarNeumaticos } from "@/modules/neumaticos/application/casos-uso";
 import { reposNeumaticos } from "@/modules/neumaticos/infrastructure";
 import { listarEquipos } from "@/modules/equipos/application/casos-uso";
 import { reposEquipos } from "@/modules/equipos/infrastructure";
-import { rankingParadas } from "@/modules/paradas/application/casos-uso";
-import { reposParadas } from "@/modules/paradas/infrastructure";
+import { rankingIntervenciones } from "@/modules/intervenciones/application/casos-uso";
+import { reposIntervenciones } from "@/modules/intervenciones/infrastructure";
 import { listarPreventivos } from "@/modules/preventivos/application/casos-uso";
 import { reposPreventivos } from "@/modules/preventivos/infrastructure";
 import {
@@ -66,7 +66,7 @@ export async function reposReportes(actor: Actor): Promise<{
       },
       async ranking(periodo) {
         return valor(
-          await rankingParadas(actor, periodo, await reposParadas()),
+          await rankingIntervenciones(actor, periodo, await reposIntervenciones()),
         );
       },
     },
@@ -117,7 +117,7 @@ export function fuenteOrden(actor: Actor) {
       );
     },
     async empresa() {
-      const { lector } = await reposParadas();
+      const { lector } = await reposIntervenciones();
       return lector.nombreEmpresa(actor.empresaId ?? "");
     },
   };

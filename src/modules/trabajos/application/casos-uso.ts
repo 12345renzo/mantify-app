@@ -204,7 +204,7 @@ export async function responsablesOt(
 // 1. El técnico (o el supervisor/planificador) detecta la falla: backlog PENDIENTE con fotos "antes".
 export async function crearBacklog(
   actor: Actor | null,
-  entrada: CrearBacklogEntrada & { actividadId?: string; paradaId?: string },
+  entrada: CrearBacklogEntrada & { actividadId?: string; intervencionId?: string },
   fotos: Uint8Array[],
   repos: Repos,
   ahora: Date = new Date(),

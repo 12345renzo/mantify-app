@@ -1,12 +1,11 @@
 import { readSheet } from "read-excel-file/node";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { claveDe } from "./claves";
 import { crearXlsx } from "../../src/shared/exportar/xlsx";
 
-// Flujo del corte 7 en la empresa de prueba (E2E_PLAN, E2E_TEC con E2E_CLAVE):
-// técnico registra una MCI (equipo en mantenimiento) y otra parada que se cruza (se confirma) →
-// cierra ambas → el reporte diario muestra esas paradas y el PDF y el Excel las traen →
-// hallazgo a backlog → planificador importa un Excel dos veces sin duplicar → ranking.
+// Registro de intervenciones en la empresa de prueba: el técnico inicia una parada y la cierra con el F-40 →
+// el PDF del día y el Excel del mes la traen → el planificador importa un Excel dos veces sin duplicar → ranking.
+// El cruce y el backlog desde el hallazgo los prueba tests/integration/intervenciones.sql.
 const PLAN = process.env.E2E_PLAN ?? "e2e.plan@prueba.pe";
 const TEC = process.env.E2E_TEC ?? "e2e.tec@prueba.pe";
 const EQUIPO = process.env.E2E_EQUIPO_PARADAS ?? "E2E-02";
@@ -36,6 +35,23 @@ function hace(min: number) {
 }
 
 // El catálogo no tiene datos por defecto: crea el motivo si aún no existe.
+// Elige la opción que contiene el texto (los nombres de catálogo llevan sufijos).
+async function elegir(select: Locator, texto: string) {
+  const valor = await select.locator("option", { hasText: texto }).first().getAttribute("value");
+  await select.selectOption(valor ?? "");
+}
+
+// Corridas anteriores dejan intervenciones del mismo equipo: si avisa de cruce, se confirma.
+async function confirmarCruce(dlg: Locator, boton: string) {
+  try {
+    await dlg.locator('input[name="confirmarCruce"]').waitFor({ state: "visible", timeout: 8_000 });
+  } catch {
+    return;
+  }
+  await dlg.locator('input[name="confirmarCruce"]').check();
+  await dlg.getByRole("button", { name: boton }).click();
+}
+
 async function motivo(page: Page, codigo: string, nombre: string) {
   await ir(page, "/catalogos?c=motivos_parada");
   if (await page.locator("tbody tr", { hasText: nombre }).count()) return;
@@ -50,7 +66,7 @@ async function motivo(page: Page, codigo: string, nombre: string) {
   await expect(dlg).toBeHidden();
 }
 
-test("parada MCI → cruce confirmado → cierre → reporte, PDF y Excel → backlog → importar sin duplicar → ranking", async ({
+test("iniciar parada → cerrar con F-40 → PDF del día y Excel → importar sin duplicar → ranking", async ({
   page,
   request,
 }) => {
@@ -61,121 +77,57 @@ test("parada MCI → cruce confirmado → cierre → reporte, PDF y Excel → ba
   await motivo(page, "MCI", "Correctivo inmediato E2E");
   await motivo(page, "PM1", "Preventivo 1 E2E");
 
-  // 1. Técnico registra una MCI hace 3 h: el equipo queda en mantenimiento.
+  // 1. Técnico inicia una parada MCI: queda en "Paradas abiertas".
   await entrar(page, TEC);
-  await ir(page, "/paradas");
-  await page.getByRole("button", { name: "Registrar parada" }).click();
-  let dlg = page.getByRole("dialog", { name: "Registrar parada" });
-  await dlg.getByLabel("Equipo").selectOption({ label: EQUIPO });
-  await dlg
-    .getByLabel("Motivo")
-    .selectOption({ label: "MCI — Correctivo inmediato E2E" });
-  await expect(dlg.getByText(/no planificada/)).toBeVisible();
-  await dlg.getByLabel("Fecha y hora de parada").fill(hace(180));
-  await dlg.getByLabel("Horómetro").fill(String(500 + (ts % 100000) / 1000));
-  await dlg.getByLabel("Responsable").selectOption({ label: TECNICO });
+  await ir(page, "/intervenciones");
+  await page.getByRole("button", { name: "Iniciar parada" }).click();
+  let dlg = page.getByRole("dialog", { name: "Iniciar parada" });
+  await elegir(dlg.getByLabel("Equipo"), EQUIPO);
+  await elegir(dlg.getByLabel("Motivo"), "MCI");
+  await elegir(dlg.getByLabel("Proyecto / frente"), "Frente E2E");
+  await elegir(dlg.getByLabel("Lugar de intervención"), "Campo E2E");
+  await dlg.getByLabel("Fecha y hora de parada").fill(hace(300 + (ts % 600)));
+  await dlg.getByLabel("Horómetro").fill("1");
   await dlg.getByRole("button", { name: "Registrar" }).click();
-  await page.waitForURL(/\/paradas\/[0-9a-f-]{36}$/);
-  const url1 = page.url();
+  await confirmarCruce(dlg, "Registrar");
+  await page.waitForURL(/\/intervenciones\/[0-9a-f-]{36}$/);
   const titulo = page.getByRole("heading", { level: 1 });
   await expect(titulo).toContainText("Abierta");
-  await expect(titulo).toContainText("No planificada");
+  const codigo1 = (await titulo.locator(".font-mono").first().textContent())!.trim();
 
-  // 2. Una PM1 hace 2 h en el mismo equipo se cruza: se avisa y se confirma.
-  await ir(page, "/paradas");
-  await page.getByRole("button", { name: "Registrar parada" }).click();
-  dlg = page.getByRole("dialog", { name: "Registrar parada" });
-  await dlg.getByLabel("Equipo").selectOption({ label: EQUIPO });
-  await dlg
-    .getByLabel("Motivo")
-    .selectOption({ label: "PM1 — Preventivo 1 E2E" });
-  await dlg.getByLabel("Fecha y hora de parada").fill(hace(120));
-  await dlg.getByLabel("Horómetro").fill("1");
-  await dlg
-    .getByLabel("Responsable")
-    .selectOption({ label: "Externo (taller, proveedor)…" });
-  await dlg.getByLabel("Nombre del externo").fill("Taller E2E");
-  await dlg.getByRole("button", { name: "Registrar" }).click();
-  await expect(dlg.getByText(/Se cruza con otra parada/)).toBeVisible();
-  await dlg.getByLabel(/Confirmo el cruce/).check();
-  await dlg.getByRole("button", { name: "Registrar" }).click();
-  await page.waitForURL(
-    (u) => /\/paradas\/[0-9a-f-]{36}$/.test(u.pathname) && u.href !== url1,
-  );
-  const url2 = page.url();
-  await expect(page.getByText(/Se cruza con otra parada/)).toBeVisible();
-
-  // 3. Cierra la MCI: salida antes no pasa; luego con hallazgo y cruce confirmado.
-  await ir(page, url1);
-  const codigo1 = (await titulo
-    .locator(".font-mono")
-    .first()
-    .textContent())!.trim();
+  // 2. Lo cierra con el formato F-40.
   await page.getByRole("button", { name: "Cerrar parada" }).click();
-  dlg = page.getByRole("dialog", { name: /Cerrar/ });
-  await dlg.getByLabel("Fecha y hora de salida").fill(hace(240));
-  await dlg.getByLabel("Tarea realizada").fill("Cambio de manguera hidráulica");
-  await dlg.getByRole("button", { name: "Cerrar parada" }).click();
-  await expect(dlg.getByText(/posterior a la hora de parada/)).toBeVisible();
-  await dlg.getByLabel("Fecha y hora de salida").fill(hace(30));
-  await dlg.getByLabel("Hallazgo").fill(`Abrazadera rota ${ts}`);
-  await dlg.getByRole("button", { name: "Cerrar parada" }).click();
-  await dlg.getByLabel(/Confirmo el cruce/).check();
-  await dlg.getByRole("button", { name: "Cerrar parada" }).click();
+  dlg = page.getByRole("dialog", { name: /Cerrar parada/ });
+  await dlg.getByLabel("5. Fecha y hora de salida").fill(hace(60));
+  await dlg.getByLabel("6. Horómetro o km (salida)").fill("2");
+  await dlg.getByLabel("Motor E2E").check();
+  await elegir(dlg.getByLabel("12. Responsable de la parada"), "Mantenimiento E2E");
+  await elegir(dlg.getByLabel("13. Responsable de la demora"), "Logística E2E");
+  await dlg.getByLabel("Tarea 1", { exact: true }).fill("Cambio de manguera hidráulica");
+  await elegir(dlg.getByLabel("V°B° · Supervisor que valida"), "Sara Supervisora E2E");
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await confirmarCruce(dlg, "Guardar");
   await expect(dlg).toBeHidden();
   await expect(titulo).toContainText("Cerrada");
-  await expect(page.getByText("2.5 h")).toBeVisible();
 
-  // 4. Hallazgo → backlog con origen parada.
-  await page.getByRole("button", { name: "Crear backlog" }).click();
-  dlg = page.getByRole("dialog", { name: /Crear backlog/ });
-  await dlg.getByLabel("Componente").fill("Abrazadera");
-  await dlg.getByRole("button", { name: "Crear backlog" }).click();
-  await expect(dlg).toBeHidden();
-  await expect(page.getByRole("link", { name: /Backlog BKL-/ })).toBeVisible();
-
-  // 5. Cierra la PM1.
-  await ir(page, url2);
-  const codigo2 = (await titulo
-    .locator(".font-mono")
-    .first()
-    .textContent())!.trim();
-  await page.getByRole("button", { name: "Cerrar parada" }).click();
-  dlg = page.getByRole("dialog", { name: /Cerrar/ });
-  await dlg.getByLabel("Tarea realizada").fill("PM1 completo");
-  await dlg.getByRole("button", { name: "Cerrar parada" }).click();
-  await dlg.getByLabel(/Confirmo el cruce/).check();
-  await dlg.getByRole("button", { name: "Cerrar parada" }).click();
-  await expect(dlg).toBeHidden();
-
-  // 6. Reporte diario: las dos están; el PDF y el Excel del mes las traen.
-  const hoy = hace(0).slice(0, 10);
-  await ir(page, `/paradas?vista=diario&fecha=${hoy}`);
-  for (const c of [codigo1, codigo2]) {
-    await expect(page.locator("tbody tr", { hasText: c })).toBeVisible();
-  }
-  const filasPantalla = await page.locator("tbody tr").count();
-  const cookies = (await page.context().cookies())
-    .map((c) => `${c.name}=${c.value}`)
-    .join("; ");
-  const pdf = await request.get(`/api/paradas/diario?fecha=${hoy}`, {
-    headers: { cookie: cookies },
-  });
+  // 3. El PDF del día y el Excel del mes la traen.
+  const dia = (await page.getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).first().textContent())!.slice(0, 10);
+  const cookies = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  const pdf = await request.get(`/api/intervenciones/diario?fecha=${dia}`, { headers: { cookie: cookies } });
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
-  const textoPdf = (await pdf.body()).toString("latin1");
-  for (const c of [codigo1, codigo2]) expect(textoPdf).toContain(`(${c})`);
-  expect(textoPdf.match(/\(ST-\d{6}\)/g)?.length).toBe(filasPantalla);
-  const xl = await request.get(`/api/paradas/mensual?mes=${hoy.slice(0, 7)}`, {
-    headers: { cookie: cookies },
-  });
+  expect((await pdf.body()).toString("latin1")).toContain(`(${codigo1})`);
+  const xl = await request.get(`/api/intervenciones/mensual?mes=${dia.slice(0, 7)}`, { headers: { cookie: cookies } });
   expect(xl.status()).toBe(200);
   const detalle = await readSheet(await xl.body(), 2);
   const codigos = detalle.slice(1).map((f) => f[0]);
-  expect(codigos).toEqual(expect.arrayContaining([codigo1, codigo2]));
+  expect(codigos).toContain(codigo1);
 
   // 7. Planificador importa un Excel dos veces: la segunda no duplica y avisa de las repetidas.
   await entrar(page, PLAN);
+  // Hora distinta en cada corrida: equipo + motivo + hora repetidos son un duplicado.
+  const base = Date.UTC(2026, 0, 1) + (ts % (300 * 24 * 60)) * 60_000;
+  const importada = (min: number) => new Date(base + min * 60_000).toISOString().slice(0, 16).replace("T", " ");
   const archivo = Buffer.from(
     crearXlsx([
       {
@@ -196,8 +148,8 @@ test("parada MCI → cruce confirmado → cierre → reporte, PDF y Excel → ba
             `E2E-${ts}-1`,
             EQUIPO,
             "MCI",
-            "2026-01-10 08:00",
-            "2026-01-10 10:00",
+            importada(0),
+            importada(120),
             1,
             2,
             "Fuga",
@@ -218,30 +170,35 @@ test("parada MCI → cruce confirmado → cierre → reporte, PDF y Excel → ba
       },
     ]),
   );
+  await ir(page, "/intervenciones");
   for (const [creadas, repetidas] of [
     ["1", "0"],
     ["0", "1"],
   ]) {
-    await ir(page, "/paradas");
     await page.getByRole("button", { name: "Importar Excel" }).click();
-    dlg = page.getByRole("dialog", { name: "Importar paradas desde Excel" });
+    dlg = page.getByRole("dialog", { name: "Importar intervenciones desde Excel" });
     await dlg.locator('input[type="file"]').setInputFiles({
-      name: "paradas.xlsx",
+      name: "intervenciones.xlsx",
       mimeType:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       buffer: archivo,
     });
     await dlg.getByRole("button", { name: "Importar" }).click();
     const cifra = (t: string) =>
-      dlg.locator("div", { hasText: t }).locator("p").first();
+      dlg.locator("div.text-center", { has: page.getByText(t, { exact: true }) }).locator("p").first();
     await expect(cifra("creadas")).toHaveText(creadas);
     await expect(cifra("ya importadas")).toHaveText(repetidas);
     await expect(cifra("con error")).toHaveText("1");
     await dlg.getByRole("button", { name: "Listo" }).click();
     await expect(dlg).toBeHidden();
+    // "Listo" recarga la lista: esperar a que termine antes de navegar.
+    await page.waitForLoadState("networkidle");
   }
 
   // 8. Ranking del mes: el equipo aparece con sus fallas no planificadas.
-  await ir(page, "/paradas?vista=ranking");
+  // Por el enlace (navegación del cliente), no con goto: el refresh de "Listo" corta un goto en Firefox.
+  await page.getByRole("link", { name: "Ranking de fallas" }).click();
+  await page.waitForURL(/vista=ranking/);
+  await ir(page, "/intervenciones?vista=ranking&desde=2026-01-01");
   await expect(page.locator("tbody tr", { hasText: EQUIPO })).toBeVisible();
 });

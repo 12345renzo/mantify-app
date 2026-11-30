@@ -111,7 +111,7 @@ async function Panel({ actor }: { actor: Actor }) {
           accesos={[
             { href: "/trabajos", texto: "Mis trabajos", ok: true },
             {
-              href: "/paradas",
+              href: "/intervenciones",
               texto: "Iniciar parada",
               ok: puede(actor.rol, "crear", "trabajos"),
             },

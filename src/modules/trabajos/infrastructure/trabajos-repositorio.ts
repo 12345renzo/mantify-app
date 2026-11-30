@@ -349,7 +349,7 @@ export function crearTrabajosRepositorio(
           ...columnas(d),
           equipo_id: d.equipoId,
           actividad_id: d.actividadId ?? "",
-          parada_id: d.paradaId ?? "",
+          intervencion_id: d.intervencionId ?? "",
         },
         p_fotos: fotos,
         p_clave: clave,

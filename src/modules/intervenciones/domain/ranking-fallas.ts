@@ -1,7 +1,7 @@
 import type { FechaISO } from "@/shared/kernel/fechas";
 import { fechaDe, type FechaHora } from "./duracion";
 
-export type ParadaRanking = {
+export type IntervencionRanking = {
   equipoId: string;
   equipo: string;
   esPlanificado: boolean;
@@ -20,7 +20,7 @@ export type FilaRanking = {
 // Empates: más horas paradas primero y luego el código del equipo, para que el orden sea siempre el mismo.
 // Los equipos que se pasan sin fallas entran al final con 0.
 export function rankingFallas(
-  paradas: ParadaRanking[],
+  intervenciones: IntervencionRanking[],
   periodo: { desde: FechaISO; hasta: FechaISO },
   equipos: { id: string; codigo: string }[] = [],
 ): FilaRanking[] {
@@ -30,7 +30,7 @@ export function rankingFallas(
       { equipoId: e.id, equipo: e.codigo, fallas: 0, horas: 0 },
     ]),
   );
-  for (const p of paradas) {
+  for (const p of intervenciones) {
     const dia = fechaDe(p.inicio);
     if (p.esPlanificado || dia < periodo.desde || dia > periodo.hasta) continue;
     const f = porEquipo.get(p.equipoId) ?? {

@@ -8,7 +8,7 @@ import {
 import { exigirPermiso } from "@/modules/identidad/application/acceso";
 import type { FilaNeumatico } from "@/modules/neumaticos/application/repositorios";
 import { ESTADO_NEUMATICO, SALUD } from "@/modules/neumaticos/ui/formato";
-import type { Archivo } from "@/modules/paradas/application/casos-uso";
+import type { Archivo } from "@/modules/intervenciones/application/casos-uso";
 import type { PreventivoFila } from "@/modules/preventivos/application/repositorios";
 import { ESTADOS_PREVENTIVO } from "@/modules/preventivos/domain/preventivo-estado";
 import type {

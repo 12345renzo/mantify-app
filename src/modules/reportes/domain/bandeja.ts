@@ -29,7 +29,7 @@ export type FilaPreventivo = {
   horometro_actual: number | null;
   ejecutado_en: FechaISO | null;
 };
-export type FilaParadaAbierta = {
+export type FilaIntervencionAbierta = {
   id: string;
   codigo: string;
   equipo: string;
@@ -39,7 +39,7 @@ export type FilaParadaAbierta = {
 export type EntradaBandeja = {
   backlogs: FilaBacklog[];
   preventivos: FilaPreventivo[];
-  paradas_abiertas: FilaParadaAbierta[];
+  intervenciones_abiertas: FilaIntervencionAbierta[];
   engrase: {
     id: string;
     codigo: string;
@@ -63,14 +63,14 @@ export function armarBandeja(
   opciones: { validaciones: boolean },
 ): ItemBandejaVista[] {
   const items: ItemBandejaVista[] = [];
-  for (const s of e.paradas_abiertas) {
+  for (const s of e.intervenciones_abiertas) {
     items.push({
-      tipo: "PARADA",
+      tipo: "INTERVENCION",
       codigo: s.codigo,
       criticidad: "ALTA",
       atrasoDias: atraso(s.inicio, hoy),
       devuelto: false,
-      href: `/paradas/${s.id}`,
+      href: `/intervenciones/${s.id}`,
       detalle: `${s.equipo} · equipo detenido`,
     });
   }

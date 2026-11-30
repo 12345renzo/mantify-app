@@ -5,7 +5,7 @@ import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { exportarRespaldo } from "@/modules/reportes/application/exportar";
 import { fuenteRespaldo } from "@/modules/reportes/infrastructure";
 import { hoyEn } from "@/shared/kernel/fechas";
-import { descargar } from "../../paradas/descargar";
+import { descargar } from "../../intervenciones/descargar";
 
 const entrada = z.object({
   empresaId: z.uuid(),

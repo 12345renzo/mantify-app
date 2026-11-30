@@ -1,6 +1,6 @@
 import type { EstadoEngrase } from "@/modules/engrase/domain/estado-engrase";
 import type { Salud } from "@/modules/neumaticos/domain/salud";
-import type { FilaRanking } from "@/modules/paradas/domain/ranking-fallas";
+import type { FilaRanking } from "@/modules/intervenciones/domain/ranking-fallas";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
 import { hoyEn, type FechaISO } from "@/shared/kernel/fechas";
@@ -8,7 +8,7 @@ import { err, ok, type Result } from "@/shared/kernel/result";
 import {
   armarBandeja,
   type FilaBacklog,
-  type FilaParadaAbierta,
+  type FilaIntervencionAbierta,
   type FilaPreventivo,
   type ItemBandejaVista,
 } from "../domain/bandeja";
@@ -34,8 +34,8 @@ export type DatosDashboard = {
   preventivos: FilaPreventivo[];
   reprogramados: number;
   equipos: { estado_movilizacion: string; estado_operativo: string }[];
-  paradas_abiertas: FilaParadaAbierta[];
-  paradas_cerradas: { equipo: string; duracion_horas: number | null }[];
+  intervenciones_abiertas: FilaIntervencionAbierta[];
+  intervenciones_cerradas: { equipo: string; duracion_horas: number | null }[];
 };
 
 export interface LectorDashboard {
@@ -184,7 +184,7 @@ export async function obtenerDashboard(
       neumaticos.flatMap((n) => (n.salud ? [n.salud] : [])),
     ),
     horas: horasDeTrabajo(
-      d.paradas_cerradas.map((p) => ({
+      d.intervenciones_cerradas.map((p) => ({
         equipo: p.equipo,
         duracionHoras: p.duracion_horas,
       })),

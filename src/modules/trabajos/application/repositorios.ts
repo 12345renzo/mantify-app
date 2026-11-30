@@ -103,7 +103,7 @@ export interface TrabajosRepositorio {
   // Sube al bucket privado con nombre aleatorio; devuelve la ruta.
   subirImagen(
     empresaId: string,
-    carpeta: "backlogs" | "firmas" | "preventivos" | "paradas",
+    carpeta: "backlogs" | "firmas" | "preventivos" | "intervenciones",
     bytes: Uint8Array,
     tipo: TipoImagen,
   ): Promise<Result<string>>;
@@ -112,7 +112,7 @@ export interface TrabajosRepositorio {
     datos: DatosBacklog & {
       equipoId: string;
       actividadId?: string;
-      paradaId?: string;
+      intervencionId?: string;
     },
     fotos: string[],
     clave: string,

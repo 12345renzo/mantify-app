@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { boton, tarjeta } from "@/shared/ui/estilos";
-import { IconoParada } from "@/shared/ui/iconos";
+import { IconoIntervencion } from "@/shared/ui/iconos";
 
 export default function ErrorPanel({
   error,
@@ -20,7 +20,7 @@ export default function ErrorPanel({
       className={`${tarjeta} filete mx-auto mt-10 max-w-md overflow-hidden p-8 text-center`}
     >
       <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-bad-soft text-bad ring-1 ring-inset ring-bad/15">
-        <IconoParada />
+        <IconoIntervencion />
       </span>
       <p className="mt-4 flex items-center justify-center gap-2 font-mono text-[10px] tracking-[0.16em] text-muted uppercase">
         <span className="size-1.5 rounded-full bg-bad" aria-hidden="true" />

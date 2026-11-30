@@ -71,12 +71,12 @@ begin
   -- Paradas: una abierta de Tito y una cerrada hoy (3 h) en A; una abierta en B.
   insert into public.motivos_parada (empresa_id, codigo, nombre) values (a, 'MCI', 'Correctivo') returning id into mci;
   insert into public.motivos_parada (empresa_id, codigo, nombre) values (b, 'MCI', 'Correctivo') returning id into mci_b;
-  insert into public.paradas (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_id)
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_id)
     values (a, 'RS-1', e2, mci, false, now() - interval '2 hours', 500, pa_tec);
-  insert into public.paradas (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo,
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo,
       estado, fin, horometro_fin, descripcion, cerrado_por, cerrado_en)
     values (a, 'RS-2', e1, mci, false, now() - interval '4 hours', 990, 'Contratista', 'CERRADA', now() - interval '1 hour', 993, 'Cambio', ua_plan, now());
-  insert into public.paradas (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo)
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo)
     values (b, 'RS-B', eb, mci_b, false, now() - interval '1 hour', 10, 'Externo B');
 
   -- 1. Planificador A: cada lista coincide con la consulta directa al módulo.
@@ -92,10 +92,10 @@ begin
   v_res := v_res || format('1c preventivos %s (esperado %s), reprogramados %s (esperado 1); ', jsonb_array_length(v_j->'preventivos'), v_n, v_j->>'reprogramados');
   select count(*) into v_n from public.equipos where empresa_id = a and eliminado_en is null;
   v_res := v_res || format('1d equipos %s (esperado %s); ', jsonb_array_length(v_j->'equipos'), v_n);
-  select count(*) into v_n from public.paradas where empresa_id = a and estado = 'ABIERTA';
-  select count(*) into v_m from public.paradas where empresa_id = a and estado = 'CERRADA' and (fin at time zone 'America/Lima')::date between desde and hasta;
+  select count(*) into v_n from public.intervenciones where empresa_id = a and estado = 'ABIERTA';
+  select count(*) into v_m from public.intervenciones where empresa_id = a and estado = 'CERRADA' and (fin at time zone 'America/Lima')::date between desde and hasta;
   v_res := v_res || format('1e paradas abiertas %s (esperado %s), cerradas %s (esperado %s) de %s h (esperado 3); ',
-    jsonb_array_length(v_j->'paradas_abiertas'), v_n, jsonb_array_length(v_j->'paradas_cerradas'), v_m, v_j->'paradas_cerradas'->0->>'duracion_horas');
+    jsonb_array_length(v_j->'intervenciones_abiertas'), v_n, jsonb_array_length(v_j->'intervenciones_cerradas'), v_m, v_j->'intervenciones_cerradas'->0->>'duracion_horas');
   v_res := v_res || format('1f RB-2 devuelto=%s de %s (esperado true de Tito Tec); ',
     (select x->>'devuelto' from jsonb_array_elements(v_j->'backlogs') x where x->>'codigo' = 'RB-2'),
     (select x->>'tecnico' from jsonb_array_elements(v_j->'backlogs') x where x->>'codigo' = 'RB-2'));
@@ -111,7 +111,7 @@ begin
   execute 'reset role';
   v_res := v_res || format('3 técnico: backlogs %s, ots %s, preventivos %s, paradas %s (esperado 1,1,1,1); equipos %s, cerradas %s, reprog %s (esperado 0,0,0); ',
     jsonb_array_length(v_j->'backlogs'), jsonb_array_length(v_j->'ots'), jsonb_array_length(v_j->'preventivos'),
-    jsonb_array_length(v_j->'paradas_abiertas'), jsonb_array_length(v_j->'equipos'), jsonb_array_length(v_j->'paradas_cerradas'), v_j->>'reprogramados');
+    jsonb_array_length(v_j->'intervenciones_abiertas'), jsonb_array_length(v_j->'equipos'), jsonb_array_length(v_j->'intervenciones_cerradas'), v_j->>'reprogramados');
 
   -- 4. Gerente lee; el superadmin y un rango absurdo no.
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated","session_id":"%s"}', ua_ger, sa_ger), true);

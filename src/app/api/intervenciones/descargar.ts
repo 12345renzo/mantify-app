@@ -1,5 +1,5 @@
 import "server-only";
-import type { Archivo } from "@/modules/paradas/application/casos-uso";
+import type { Archivo } from "@/modules/intervenciones/application/casos-uso";
 import type { Result } from "@/shared/kernel/result";
 
 const ESTADO: Record<string, number> = {

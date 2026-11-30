@@ -6,7 +6,6 @@ import {
   empresaDeTrabajo,
   exigirPermiso,
 } from "@/modules/identidad/application/acceso";
-import { programa } from "@/modules/preventivos/domain/preventivo-estado";
 import {
   crearBacklog,
   revisarImagenes,
@@ -22,39 +21,50 @@ import {
 import { err, ok, type Result } from "@/shared/kernel/result";
 import { crearPdf } from "@/shared/exportar/pdf";
 import { crearXlsx } from "@/shared/exportar/xlsx";
-import { ahoraEn, fechaDe, type FechaHora } from "../domain/duracion";
+import { ahoraEn, duracionHoras, fechaDe, type FechaHora } from "../domain/duracion";
 import { prepararImportacion, type ErrorFila } from "../domain/importacion";
+import {
+  horasRealesValidas,
+  puedeCorregir,
+  puedeImportar,
+  puedeValidar,
+} from "../domain/acceso";
 import { rankingFallas, type FilaRanking } from "../domain/ranking-fallas";
-import { MAX_FOTOS_PARADA, revisarParada } from "../domain/revision-parada";
+import { MAX_FOTOS_INTERVENCION, revisarIntervencion } from "../domain/revision-intervencion";
+import { pdfF40 } from "./pdf-f40";
 import { hojasMensual, pdfDiario } from "./reportes";
 import type {
   BacklogHallazgoEntrada,
   CerrarEntrada,
+  CerrarOtEntrada,
+  EditarEntrada,
+  RegistrarEntrada,
+  VbEntrada,
   IniciarEntrada,
 } from "./esquemas";
 import type {
   FiltroReporte,
-  OpcionesParada,
-  Parada,
-  ParadaDetalle,
-  ReposParadas,
+  OpcionesIntervencion,
+  Intervencion,
+  IntervencionDetalle,
+  ReposIntervenciones,
 } from "./repositorios";
 
 export const MAX_DIAS_REPORTE = 366;
 
 const noEncontrada = () =>
-  err(new DomainError("NOT_FOUND", "parada no existe"));
+  err(new DomainError("NOT_FOUND", "intervencion no existe"));
 
 async function contexto(
   actor: Actor | null,
   accion: "leer" | "crear" | "editar",
-  repos: Pick<ReposParadas, "trabajos">,
+  repos: Pick<ReposIntervenciones, "trabajos">,
   soloPlanificacion = false,
 ) {
-  const permiso = exigirPermiso(actor, accion, "trabajos");
+  const permiso = exigirPermiso(actor, accion, "intervenciones");
   if (!permiso.ok) return permiso;
-  if (soloPlanificacion && !programa(permiso.value.rol)) {
-    return err(new DomainError("FORBIDDEN", "solo planificación"));
+  if (soloPlanificacion && !puedeImportar(permiso.value.rol)) {
+    return err(new DomainError("FORBIDDEN", "solo el planificador"));
   }
   const empresaId = empresaDeTrabajo(permiso.value, null);
   if (!empresaId.ok) return empresaId;
@@ -70,12 +80,12 @@ function rango(f: FiltroReporte): Result<FiltroReporte> {
     : ok(f);
 }
 
-export async function reporteParadas(
+export async function reporteIntervenciones(
   actor: Actor | null,
   filtro: FiltroReporte,
-  repos: Pick<ReposParadas, "lector">,
-): Promise<Result<Parada[]>> {
-  const permiso = exigirPermiso(actor, "leer", "trabajos");
+  repos: Pick<ReposIntervenciones, "lector">,
+): Promise<Result<Intervencion[]>> {
+  const permiso = exigirPermiso(actor, "leer", "intervenciones");
   if (!permiso.ok) return permiso;
   const empresa = empresaDeTrabajo(permiso.value, null);
   if (!empresa.ok) return empresa;
@@ -84,49 +94,59 @@ export async function reporteParadas(
   return ok(await repos.lector.reporte(r.value));
 }
 
-export async function rankingParadas(
+export async function rankingIntervenciones(
   actor: Actor | null,
   periodo: { desde: FechaISO; hasta: FechaISO },
-  repos: Pick<ReposParadas, "lector">,
+  repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<FilaRanking[]>> {
-  const r = await reporteParadas(actor, periodo, repos);
+  // Toda la empresa (solo equipo y horas), aunque el técnico o el supervisor vean solo lo suyo.
+  const permiso = exigirPermiso(actor, "leer", "intervenciones");
+  if (!permiso.ok) return permiso;
+  const r = rango(periodo);
   if (!r.ok) return r;
-  return ok(rankingFallas(r.value, periodo));
+  return ok(rankingFallas(await repos.lector.ranking(periodo), periodo));
 }
 
-export async function opcionesParada(
+export async function opcionesIntervencion(
   actor: Actor | null,
-  repos: Pick<ReposParadas, "lector">,
-): Promise<Result<OpcionesParada>> {
-  const permiso = exigirPermiso(actor, "crear", "trabajos");
+  repos: Pick<ReposIntervenciones, "lector">,
+): Promise<Result<OpcionesIntervencion>> {
+  const permiso = exigirPermiso(actor, "crear", "intervenciones");
   if (!permiso.ok) return permiso;
   const empresa = empresaDeTrabajo(permiso.value, null);
   if (!empresa.ok) return empresa;
   return ok(await repos.lector.opciones(empresa.value));
 }
 
-export type VistaParada = {
-  parada: ParadaDetalle;
+export type VistaIntervencion = {
+  intervencion: IntervencionDetalle;
   cierra: boolean;
+  // Corrige una cerrada (vuelve a V°B° pendiente).
+  edita: boolean;
+  valida: boolean;
+  elimina: boolean;
   creaBacklog: boolean;
   ahora: FechaHora;
   hoy: FechaISO;
 };
 
-export async function verParada(
+export async function verIntervencion(
   actor: Actor | null,
   id: string,
-  repos: ReposParadas,
+  repos: ReposIntervenciones,
   ahora: Date = new Date(),
-): Promise<Result<VistaParada | null>> {
+): Promise<Result<VistaIntervencion | null>> {
   const c = await contexto(actor, "leer", repos);
   if (!c.ok) return c;
   const p = await repos.lector.obtener(id);
   if (!p) return ok(null);
-  const escribe = exigirPermiso(c.value.actor, "editar", "trabajos").ok;
+  const escribe = exigirPermiso(c.value.actor, "editar", "intervenciones").ok;
   return ok({
-    parada: p,
-    cierra: escribe && p.estado === "ABIERTA",
+    intervencion: p,
+    cierra: escribe && p.estado === "ABIERTA" && puedeCorregir(c.value.actor, p),
+    edita: escribe && p.estado === "CERRADA" && puedeCorregir(c.value.actor, p),
+    valida: puedeValidar(c.value.actor, p),
+    elimina: exigirPermiso(c.value.actor, "dar_baja", "intervenciones").ok,
     creaBacklog: escribe && p.hallazgo !== null && p.backlog === null,
     ahora: ahoraEn(c.value.empresa.zonaHoraria, ahora),
     hoy: hoyEn(c.value.empresa.zonaHoraria, ahora),
@@ -135,7 +155,7 @@ export async function verParada(
 
 // Otras paradas del equipo que podrían cruzarse: las abiertas y las del último mes.
 async function otrasDelEquipo(
-  repos: Pick<ReposParadas, "lector">,
+  repos: Pick<ReposIntervenciones, "lector">,
   equipoId: string,
   desde: FechaHora,
   hoy: FechaISO,
@@ -157,7 +177,7 @@ async function otrasDelEquipo(
 
 // Lo que bloquea se devuelve como error; el cruce sin confirmar, como "cruce" (la pantalla pide confirmarlo).
 function aplicarRevision(
-  avisos: ReturnType<typeof revisarParada>,
+  avisos: ReturnType<typeof revisarIntervencion>,
   confirmarCruce: boolean,
 ): Result<void> {
   const bloquea = avisos.find((a) => a.bloquea);
@@ -171,7 +191,7 @@ function aplicarRevision(
 }
 
 async function subirFotos(
-  repos: ReposParadas,
+  repos: ReposIntervenciones,
   empresaId: string,
   fotos: Uint8Array[],
 ): Promise<Result<string[]>> {
@@ -182,7 +202,7 @@ async function subirFotos(
   for (const [i, bytes] of fotos.entries()) {
     const r = await repos.trabajos.trabajos.subirImagen(
       empresaId,
-      "paradas",
+      "intervenciones",
       bytes,
       tipos.value[i],
     );
@@ -193,11 +213,11 @@ async function subirFotos(
 }
 
 // Inicio: el equipo queda en mantenimiento.
-export async function iniciarParada(
+export async function iniciarIntervencion(
   actor: Actor | null,
   entrada: IniciarEntrada,
   fotos: Uint8Array[],
-  repos: ReposParadas,
+  repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
   const c = await contexto(actor, "crear", repos);
@@ -206,7 +226,7 @@ export async function iniciarParada(
   if (entrada.inicio > ahoraEn(zona, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
   }
-  if (fotos.length > MAX_FOTOS_PARADA) {
+  if (fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
   const opciones = await repos.lector.opciones(c.value.empresaId);
@@ -219,7 +239,7 @@ export async function iniciarParada(
     hoyEn(zona, ahora),
   );
   const revision = aplicarRevision(
-    revisarParada(
+    revisarIntervencion(
       {
         equipoId: entrada.equipoId,
         motivo: motivo.codigo,
@@ -236,29 +256,32 @@ export async function iniciarParada(
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
   const { clave, confirmarCruce, ...datos } = entrada;
-  return repos.paradas.iniciar(datos, rutas.value, confirmarCruce, clave);
+  return repos.intervenciones.iniciar(datos, rutas.value, confirmarCruce, clave);
 }
 
 // Cierre: salida posterior, horómetro que no baja, sin duplicados; el cruce se confirma.
-export async function cerrarParada(
+export async function cerrarIntervencion(
   actor: Actor | null,
   entrada: CerrarEntrada,
   fotos: Uint8Array[],
-  repos: ReposParadas,
+  repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<void>> {
   const c = await contexto(actor, "editar", repos);
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
-  const p = await repos.lector.obtener(entrada.paradaId);
+  const p = await repos.lector.obtener(entrada.intervencionId);
   if (!p) return noEncontrada();
+  if (!puedeCorregir(c.value.actor, p)) {
+    return err(new DomainError("FORBIDDEN", "no autorizado"));
+  }
   if (p.estado !== "ABIERTA") {
     return err(new DomainError("CONFLICT", "estado_cambio"));
   }
   if (entrada.fin > ahoraEn(zona, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
   }
-  if (p.fotos.length + fotos.length > MAX_FOTOS_PARADA) {
+  if (p.fotos.length + fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
   const otras = await otrasDelEquipo(
@@ -268,7 +291,7 @@ export async function cerrarParada(
     hoyEn(zona, ahora),
   );
   const revision = aplicarRevision(
-    revisarParada(
+    revisarIntervencion(
       {
         id: p.id,
         equipoId: p.equipoId,
@@ -283,11 +306,14 @@ export async function cerrarParada(
     entrada.confirmarCruce,
   );
   if (!revision.ok) return revision;
+  if (!horasRealesValidas(entrada.horasReales, duracionHoras(p.inicio, entrada.fin))) {
+    return err(new DomainError("VALIDATION", "horas_reales"));
+  }
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
-  const { paradaId, clave, confirmarCruce, ...datos } = entrada;
-  return repos.paradas.cerrar(
-    paradaId,
+  const { intervencionId, clave, confirmarCruce, ...datos } = entrada;
+  return repos.intervenciones.cerrar(
+    intervencionId,
     datos,
     rutas.value,
     confirmarCruce,
@@ -295,19 +321,156 @@ export async function cerrarParada(
   );
 }
 
-// El hallazgo pasa a la bandeja de trabajos como backlog con origen PARADA (uno por parada: clave = id).
-export async function backlogDesdeHallazgo(
+// Trabajo ya terminado: se registra con el F-40 completo de una vez.
+export async function registrarIntervencion(
   actor: Actor | null,
-  entrada: BacklogHallazgoEntrada,
-  repos: ReposParadas,
+  entrada: RegistrarEntrada,
+  fotos: Uint8Array[],
+  repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
   const c = await contexto(actor, "crear", repos);
   if (!c.ok) return c;
-  const p = await repos.lector.obtener(entrada.paradaId);
+  const zona = c.value.empresa.zonaHoraria;
+  if (entrada.fin > ahoraEn(zona, ahora)) {
+    return err(new DomainError("VALIDATION", "fecha_futura"));
+  }
+  if (fotos.length > MAX_FOTOS_INTERVENCION) {
+    return err(new DomainError("VALIDATION", "fotos_maximo"));
+  }
+  const opciones = await repos.lector.opciones(c.value.empresaId);
+  const motivo = opciones.motivos.find((m) => m.id === entrada.motivoId);
+  if (!motivo) return err(new DomainError("VALIDATION", "motivo_no_valido"));
+  const otras = await otrasDelEquipo(repos, entrada.equipoId, entrada.inicio, hoyEn(zona, ahora));
+  const revision = aplicarRevision(
+    revisarIntervencion(
+      {
+        equipoId: entrada.equipoId,
+        motivo: motivo.codigo,
+        inicio: entrada.inicio,
+        fin: entrada.fin,
+        horometroInicio: entrada.horometroInicio,
+        horometroFin: entrada.horometroFin,
+      },
+      otras,
+    ),
+    entrada.confirmarCruce,
+  );
+  if (!revision.ok) return revision;
+  if (!horasRealesValidas(entrada.horasReales, duracionHoras(entrada.inicio, entrada.fin))) {
+    return err(new DomainError("VALIDATION", "horas_reales"));
+  }
+  const rutas = await subirFotos(repos, c.value.empresaId, fotos);
+  if (!rutas.ok) return rutas;
+  const { clave, confirmarCruce, ...datos } = entrada;
+  return repos.intervenciones.registrar(datos, rutas.value, confirmarCruce, clave);
+}
+
+// Corregir una cerrada: el V°B° vuelve a pendiente y la firma del supervisor deja de valer.
+export async function editarIntervencion(
+  actor: Actor | null,
+  entrada: EditarEntrada,
+  fotos: Uint8Array[],
+  repos: ReposIntervenciones,
+  ahora: Date = new Date(),
+): Promise<Result<void>> {
+  const c = await contexto(actor, "editar", repos);
+  if (!c.ok) return c;
+  const zona = c.value.empresa.zonaHoraria;
+  const p = await repos.lector.obtener(entrada.intervencionId);
+  if (!p) return noEncontrada();
+  if (!puedeCorregir(c.value.actor, p)) {
+    return err(new DomainError("FORBIDDEN", "no autorizado"));
+  }
+  if (p.estado !== "CERRADA") return err(new DomainError("CONFLICT", "estado_cambio"));
+  if (entrada.fin > ahoraEn(zona, ahora)) {
+    return err(new DomainError("VALIDATION", "fecha_futura"));
+  }
+  const quedan = p.fotos.filter((f) => !entrada.quitarFotos.includes(f.id)).length;
+  if (quedan + fotos.length > MAX_FOTOS_INTERVENCION) {
+    return err(new DomainError("VALIDATION", "fotos_maximo"));
+  }
+  const motivo =
+    (await repos.lector.opciones(c.value.empresaId)).motivos.find((m) => m.id === entrada.motivoId)
+      ?.codigo ?? p.motivoCodigo;
+  const otras = await otrasDelEquipo(repos, p.equipoId, p.inicio, hoyEn(zona, ahora));
+  const revision = aplicarRevision(
+    revisarIntervencion(
+      {
+        id: p.id,
+        equipoId: p.equipoId,
+        motivo,
+        inicio: p.inicio,
+        fin: entrada.fin,
+        horometroInicio: p.horometroInicio,
+        horometroFin: entrada.horometroFin,
+      },
+      otras,
+    ),
+    entrada.confirmarCruce,
+  );
+  if (!revision.ok) return revision;
+  if (!horasRealesValidas(entrada.horasReales, duracionHoras(p.inicio, entrada.fin))) {
+    return err(new DomainError("VALIDATION", "horas_reales"));
+  }
+  const rutas = await subirFotos(repos, c.value.empresaId, fotos);
+  if (!rutas.ok) return rutas;
+  const { intervencionId, version, quitarFotos, clave, confirmarCruce, ...datos } = entrada;
+  return repos.intervenciones.editar(
+    intervencionId,
+    datos,
+    rutas.value,
+    quitarFotos,
+    version,
+    confirmarCruce,
+    clave,
+  );
+}
+
+// V°B° del supervisor asignado (o el planificador): aprueba con su firma u observa con nota.
+export async function darVbIntervencion(
+  actor: Actor | null,
+  entrada: VbEntrada,
+  repos: ReposIntervenciones,
+): Promise<Result<void>> {
+  const c = await contexto(actor, "leer", repos);
+  if (!c.ok) return c;
+  const p = await repos.lector.obtener(entrada.intervencionId);
+  if (!p) return noEncontrada();
+  if (!puedeValidar(c.value.actor, p)) {
+    return err(
+      p.vbEstado !== "PENDIENTE"
+        ? new DomainError("CONFLICT", "vb_no_pendiente")
+        : new DomainError("FORBIDDEN", "no autorizado"),
+    );
+  }
+  return repos.intervenciones.darVb(p.id, entrada.aprobar, entrada.nota, entrada.clave);
+}
+
+// Solo el planificador; queda en la auditoría.
+export async function eliminarIntervencion(
+  actor: Actor | null,
+  id: string,
+  repos: ReposIntervenciones,
+): Promise<Result<void>> {
+  const permiso = exigirPermiso(actor, "dar_baja", "intervenciones");
+  if (!permiso.ok) return permiso;
+  return repos.intervenciones.eliminar(id);
+}
+
+// El hallazgo pasa a la bandeja de trabajos como backlog con origen PARADA (uno por parada: clave = id).
+export async function backlogDesdeHallazgo(
+  actor: Actor | null,
+  entrada: BacklogHallazgoEntrada,
+  repos: ReposIntervenciones,
+  ahora: Date = new Date(),
+): Promise<Result<{ id: string }>> {
+  const c = await contexto(actor, "crear", repos);
+  if (!c.ok) return c;
+  const p = await repos.lector.obtener(entrada.intervencionId);
   if (!p) return noEncontrada();
   if (!p.hallazgo || p.backlog) {
-    return err(new DomainError("VALIDATION", "parada_no_valida"));
+    return err(new DomainError("VALIDATION", "intervencion_no_valida"));
   }
   return crearBacklog(
     actor,
@@ -321,7 +484,7 @@ export async function backlogDesdeHallazgo(
       fechaProgramada: hoyEn(c.value.empresa.zonaHoraria, ahora),
       costoEstimado: 0,
       clave: p.id,
-      paradaId: p.id,
+      intervencionId: p.id,
     },
     [],
     repos.trabajos,
@@ -347,10 +510,10 @@ const MOTIVO_BASE = {
 } as const;
 
 // Paradas cerradas de un Excel (historial). El ID de importación evita duplicar al subir el mismo archivo.
-export async function importarParadas(
+export async function importarIntervenciones(
   actor: Actor | null,
   bytes: Uint8Array,
-  repos: ReposParadas,
+  repos: ReposIntervenciones,
 ): Promise<Result<ResumenImportacion>> {
   const c = await contexto(actor, "crear", repos, true);
   if (!c.ok) return c;
@@ -370,7 +533,7 @@ export async function importarParadas(
     errores: [...prep.errores],
   };
   if (prep.validas.length) {
-    const r = await repos.paradas.importar(prep.validas);
+    const r = await repos.intervenciones.importar(prep.validas);
     if (!r.ok) return r;
     for (const x of r.value) {
       if ("error" in x) {
@@ -394,13 +557,13 @@ export type Archivo = { nombre: string; tipo: string; bytes: Uint8Array };
 export async function exportarDiario(
   actor: Actor | null,
   fecha: FechaISO,
-  repos: Pick<ReposParadas, "lector">,
+  repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<Archivo>> {
-  const r = await reporteParadas(actor, { desde: fecha, hasta: fecha }, repos);
+  const r = await reporteIntervenciones(actor, { desde: fecha, hasta: fecha }, repos);
   if (!r.ok) return r;
   const empresa = await repos.lector.nombreEmpresa(actor!.empresaId!);
   return ok({
-    nombre: `paradas-${fecha}.pdf`,
+    nombre: `intervenciones-${fecha}.pdf`,
     tipo: "application/pdf",
     bytes: crearPdf(pdfDiario(empresa, fecha, r.value)),
   });
@@ -409,19 +572,76 @@ export async function exportarDiario(
 export async function exportarMensual(
   actor: Actor | null,
   mes: string,
-  repos: Pick<ReposParadas, "lector">,
+  repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<Archivo>> {
   const [anio, m] = mes.split("-").map(Number);
   const ultimo = new Date(Date.UTC(anio, m, 0)).getUTCDate();
-  const r = await reporteParadas(
+  const r = await reporteIntervenciones(
     actor,
     { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, "0")}` },
     repos,
   );
   if (!r.ok) return r;
   return ok({
-    nombre: `paradas-${mes}.xlsx`,
+    nombre: `intervenciones-${mes}.xlsx`,
     tipo: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     bytes: crearXlsx(hojasMensual(mes, r.value)),
   });
+}
+
+// PDF del formato F-40 de una intervención cerrada, con las firmas y las fotos.
+export async function exportarF40(
+  actor: Actor | null,
+  id: string,
+  repos: Pick<ReposIntervenciones, "lector">,
+): Promise<Result<Archivo>> {
+  const permiso = exigirPermiso(actor, "leer", "intervenciones");
+  if (!permiso.ok) return permiso;
+  // La base solo la devuelve si este usuario la puede ver.
+  const p = await repos.lector.obtener(id);
+  if (!p) return noEncontrada();
+  if (p.estado !== "CERRADA") return err(new DomainError("VALIDATION", "abierta"));
+  const [empresa, archivos] = await Promise.all([
+    repos.lector.nombreEmpresa(permiso.value.empresaId!),
+    repos.lector.archivos([...p.firmas.map((f) => f.ruta), ...p.fotos.map((f) => f.ruta)]),
+  ]);
+  return ok({
+    nombre: `${p.codigo}-SGIF-FOR-MTTO-40.pdf`,
+    tipo: "application/pdf",
+    bytes: pdfF40(p, empresa, archivos),
+  });
+}
+
+// Cierre de un backlog/OT con el reporte completo (F-40 + análisis de falla + pendientes).
+// La base revisa además que la OT esté abierta y que el técnico sea su responsable (cerrar_reporte).
+export async function cerrarOtConReporte(
+  actor: Actor | null,
+  entrada: CerrarOtEntrada,
+  fotos: Uint8Array[],
+  repos: ReposIntervenciones,
+  ahora: Date = new Date(),
+): Promise<Result<{ id: string }>> {
+  const c = await contexto(actor, "editar", repos);
+  if (!c.ok) return c;
+  if (entrada.fin > ahoraEn(c.value.empresa.zonaHoraria, ahora)) {
+    return err(new DomainError("VALIDATION", "fecha_futura"));
+  }
+  if (!horasRealesValidas(entrada.horasReales, duracionHoras(entrada.inicio, entrada.fin))) {
+    return err(new DomainError("VALIDATION", "horas_reales"));
+  }
+  if (fotos.length > MAX_FOTOS_INTERVENCION) {
+    return err(new DomainError("VALIDATION", "fotos_maximo"));
+  }
+  const motivo = (await repos.lector.opciones(c.value.empresaId)).motivos.find((m) => m.id === entrada.motivoId);
+  if (!motivo) return err(new DomainError("VALIDATION", "motivo_no_valido"));
+  if (
+    (motivo.codigo === "MCI" || motivo.codigo === "MCP") &&
+    (!entrada.sintoma || entrada.causas.length + (entrada.causaOtra ? 1 : 0) === 0)
+  ) {
+    return err(new DomainError("VALIDATION", "analisis_obligatorio"));
+  }
+  const rutas = await subirFotos(repos, c.value.empresaId, fotos);
+  if (!rutas.ok) return rutas;
+  const { backlogId, clave, confirmarCruce, ...datos } = entrada;
+  return repos.intervenciones.cerrarOt(backlogId, datos, rutas.value, confirmarCruce, clave);
 }

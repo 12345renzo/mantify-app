@@ -1,6 +1,6 @@
 import { duracionHoras, type FechaHora } from "./duracion";
 
-export type TramoParada = {
+export type TramoIntervencion = {
   id?: string;
   equipoId: string;
   motivo: string;
@@ -15,41 +15,41 @@ export type Advertencia = {
   bloquea: boolean;
 };
 
-export const MAX_FOTOS_PARADA = 5;
+export const MAX_FOTOS_INTERVENCION = 6;
 
 const FIN_ABIERTO = "9999-12-31T23:59";
 
-function seCruzan(a: TramoParada, b: TramoParada): boolean {
+function seCruzan(a: TramoIntervencion, b: TramoIntervencion): boolean {
   return a.inicio < (b.fin ?? FIN_ABIERTO) && b.inicio < (a.fin ?? FIN_ABIERTO);
 }
 
 // Revisión al iniciar o cerrar. Las mismas reglas las repite la base (CHECK, índice único y cruce).
-export function revisarParada(
-  parada: TramoParada & {
+export function revisarIntervencion(
+  intervencion: TramoIntervencion & {
     horometroInicio: number;
     horometroFin: number | null;
   },
-  otras: TramoParada[],
+  otras: TramoIntervencion[],
 ): Advertencia[] {
   const avisos: Advertencia[] = [];
-  if (parada.fin !== null && duracionHoras(parada.inicio, parada.fin) <= 0) {
+  if (intervencion.fin !== null && duracionHoras(intervencion.inicio, intervencion.fin) <= 0) {
     avisos.push({ codigo: "SALIDA_ANTES", bloquea: true });
   }
   if (
-    parada.horometroFin !== null &&
-    parada.horometroFin < parada.horometroInicio
+    intervencion.horometroFin !== null &&
+    intervencion.horometroFin < intervencion.horometroInicio
   ) {
     avisos.push({ codigo: "HOROMETRO_BAJA", bloquea: true });
   }
   const mismas = otras.filter(
-    (o) => o.equipoId === parada.equipoId && o.id !== parada.id,
+    (o) => o.equipoId === intervencion.equipoId && o.id !== intervencion.id,
   );
   if (
-    mismas.some((o) => o.motivo === parada.motivo && o.inicio === parada.inicio)
+    mismas.some((o) => o.motivo === intervencion.motivo && o.inicio === intervencion.inicio)
   ) {
     avisos.push({ codigo: "DUPLICADO", bloquea: true });
   }
-  if (mismas.some((o) => seCruzan(parada, o))) {
+  if (mismas.some((o) => seCruzan(intervencion, o))) {
     avisos.push({ codigo: "CRUCE", bloquea: false });
   }
   return avisos;

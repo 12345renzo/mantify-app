@@ -6,7 +6,7 @@ import {
 } from "@/modules/reportes/application/exportar";
 import { fuentesExcel } from "@/modules/reportes/infrastructure";
 import { hoyEn } from "@/shared/kernel/fechas";
-import { descargar } from "../../paradas/descargar";
+import { descargar } from "../../intervenciones/descargar";
 
 // Excel de un módulo. La empresa sale de la sesión, nunca de la URL.
 export async function GET(request: NextRequest) {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import { exportarOrdenPdf } from "@/modules/reportes/application/exportar";
 import { fuenteOrden } from "@/modules/reportes/infrastructure";
-import { descargar } from "../../paradas/descargar";
+import { descargar } from "../../intervenciones/descargar";
 
 // PDF de la OT de un backlog. RLS y verTrabajo vuelven a revisar empresa y rol.
 export async function GET(request: NextRequest) {

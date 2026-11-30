@@ -1,43 +1,57 @@
 import { readSheet } from "read-excel-file/node";
 import { describe, expect, it } from "vitest";
+import { puede } from "@/modules/identidad/domain/permisos";
+import { diaPorDefecto, filtrar, resumen, tiraSemana } from "@/modules/intervenciones/domain/listado";
+import {
+  horasRealesValidas,
+  puedeCorregir,
+  puedeValidar,
+} from "@/modules/intervenciones/domain/acceso";
 import {
   backlogDesdeHallazgo,
-  cerrarParada,
+  cerrarIntervencion,
+  cerrarOtConReporte,
+  darVbIntervencion,
+  editarIntervencion,
   exportarDiario,
+  exportarF40,
   exportarMensual,
-  importarParadas,
-  iniciarParada,
-  rankingParadas,
-  reporteParadas,
-} from "@/modules/paradas/application/casos-uso";
+  importarIntervenciones,
+  iniciarIntervencion,
+  rankingIntervenciones,
+  registrarIntervencion,
+  reporteIntervenciones,
+} from "@/modules/intervenciones/application/casos-uso";
 import {
   cerrarSchema,
+  cerrarOtSchema,
+  registrarSchema,
   iniciarSchema,
   type CerrarEntrada,
   type IniciarEntrada,
-} from "@/modules/paradas/application/esquemas";
+} from "@/modules/intervenciones/application/esquemas";
 import {
   filaDiario,
   hojasMensual,
   pdfDiario,
-} from "@/modules/paradas/application/reportes";
+} from "@/modules/intervenciones/application/reportes";
 import type {
-  Parada,
-  ParadaDetalle,
-  ReposParadas,
-} from "@/modules/paradas/application/repositorios";
+  Intervencion,
+  IntervencionDetalle,
+  ReposIntervenciones,
+} from "@/modules/intervenciones/application/repositorios";
 import {
   ahoraEn,
   duracionHoras,
   esFechaHora,
-} from "@/modules/paradas/domain/duracion";
-import { prepararImportacion } from "@/modules/paradas/domain/importacion";
-import { rankingFallas } from "@/modules/paradas/domain/ranking-fallas";
+} from "@/modules/intervenciones/domain/duracion";
+import { prepararImportacion } from "@/modules/intervenciones/domain/importacion";
+import { rankingFallas } from "@/modules/intervenciones/domain/ranking-fallas";
 import {
   esPlanificado,
   generaEngrase,
-} from "@/modules/paradas/domain/reglas-motivo";
-import { revisarParada } from "@/modules/paradas/domain/revision-parada";
+} from "@/modules/intervenciones/domain/reglas-motivo";
+import { revisarIntervencion } from "@/modules/intervenciones/domain/revision-intervencion";
 import { crearPdf, textoPdf } from "@/shared/exportar/pdf";
 import { crearXlsx, neutralizar } from "@/shared/exportar/xlsx";
 import type { Actor } from "@/shared/kernel/actor";
@@ -70,6 +84,10 @@ describe("motivo", () => {
     expect(esPlanificado("MCP")).toBe(false);
     expect(esPlanificado("PM2")).toBe(true);
     expect(esPlanificado("ENGRASE")).toBe(true);
+    // Motivos del F-40 agregados en la mejora de intervenciones.
+    expect(esPlanificado("INSPECCION")).toBe(true);
+    expect(esPlanificado("BACKLOG")).toBe(true);
+    expect(esPlanificado("CAMPANA")).toBe(true);
     expect(generaEngrase("ENGRASE")).toBe(true);
     expect(generaEngrase("MCI")).toBe(false);
   });
@@ -85,19 +103,19 @@ describe("revisión de la parada", () => {
     horometroInicio: 100,
     horometroFin: 102,
   };
-  const codigos = (a: ReturnType<typeof revisarParada>) =>
+  const codigos = (a: ReturnType<typeof revisarIntervencion>) =>
     a.map((x) => `${x.codigo}${x.bloquea ? "!" : ""}`);
 
   it("sin problemas no hay avisos", () => {
-    expect(revisarParada(base, [])).toEqual([]);
+    expect(revisarIntervencion(base, [])).toEqual([]);
   });
   it("salida igual o anterior a la parada bloquea", () => {
-    expect(codigos(revisarParada({ ...base, fin: base.inicio }, []))).toEqual([
+    expect(codigos(revisarIntervencion({ ...base, fin: base.inicio }, []))).toEqual([
       "SALIDA_ANTES!",
     ]);
   });
   it("horómetro de salida menor bloquea", () => {
-    expect(codigos(revisarParada({ ...base, horometroFin: 99 }, []))).toEqual([
+    expect(codigos(revisarIntervencion({ ...base, horometroFin: 99 }, []))).toEqual([
       "HOROMETRO_BAJA!",
     ]);
   });
@@ -109,11 +127,11 @@ describe("revisión de la parada", () => {
       inicio: base.inicio,
       fin: null,
     };
-    expect(codigos(revisarParada(base, [otra]))).toEqual([
+    expect(codigos(revisarIntervencion(base, [otra]))).toEqual([
       "DUPLICADO!",
       "CRUCE",
     ]);
-    expect(codigos(revisarParada(base, [{ ...otra, motivo: "PM1" }]))).toEqual([
+    expect(codigos(revisarIntervencion(base, [{ ...otra, motivo: "PM1" }]))).toEqual([
       "CRUCE",
     ]);
   });
@@ -125,18 +143,18 @@ describe("revisión de la parada", () => {
       inicio: "2026-11-19T09:00",
       fin: "2026-11-19T11:00",
     };
-    expect(codigos(revisarParada(base, [o]))).toEqual(["CRUCE"]);
-    expect(revisarParada(base, [{ ...o, equipoId: "otro" }])).toEqual([]);
+    expect(codigos(revisarIntervencion(base, [o]))).toEqual(["CRUCE"]);
+    expect(revisarIntervencion(base, [{ ...o, equipoId: "otro" }])).toEqual([]);
     expect(
-      revisarParada(base, [
+      revisarIntervencion(base, [
         { ...o, inicio: "2026-11-19T10:00", fin: "2026-11-19T12:00" },
       ]),
     ).toEqual([]);
-    expect(revisarParada(base, [{ ...o, id: "p" }])).toEqual([]);
+    expect(revisarIntervencion(base, [{ ...o, id: "p" }])).toEqual([]);
     // Abierta (sin fin) se cruza con todo lo posterior a su inicio.
     expect(
       codigos(
-        revisarParada(base, [{ ...o, inicio: "2026-11-01T00:00", fin: null }]),
+        revisarIntervencion(base, [{ ...o, inicio: "2026-11-01T00:00", fin: null }]),
       ),
     ).toEqual(["CRUCE"]);
   });
@@ -150,7 +168,7 @@ describe("revisión de la parada", () => {
     };
     expect(
       codigos(
-        revisarParada({ ...base, fin: "2026-11-19T07:00", horometroFin: 1 }, [
+        revisarIntervencion({ ...base, fin: "2026-11-19T07:00", horometroFin: 1 }, [
           otra,
         ]),
       ),
@@ -296,7 +314,7 @@ describe("importación Excel", () => {
   });
 });
 
-const parada = (extra: Partial<Parada> = {}): Parada => ({
+const intervencion = (extra: Partial<Intervencion> = {}): Intervencion => ({
   id: "0190a1b2-0000-7000-8000-000000000001",
   codigo: "ST-000001",
   equipoId: "eq",
@@ -318,13 +336,31 @@ const parada = (extra: Partial<Parada> = {}): Parada => ({
   estado: "CERRADA",
   cruceConfirmado: false,
   backlog: null,
+  creadoPor: "u-TECNICO",
+  supervisorId: null,
+  version: 1,
+  tipoParada: "NO_PLANIFICADA",
+  turno: "DIA",
+  lugar: null,
+  frente: null,
+  horasReales: null,
+  observaciones: null,
+  sintoma: null,
+  motivoOtro: null,
+  supervisor: null,
+  vbEstado: null,
+  vbNota: null,
+  sistema: null,
+  flota: "Camión",
+  creadoEn: "2026-11-19T10:05",
+  nFotos: 0,
   ...extra,
 });
 
 describe("exportación: mismas filas que la consulta", () => {
   const filas = [
-    parada(),
-    parada({
+    intervencion(),
+    intervencion({
       id: "2",
       codigo: "ST-000002",
       equipo: "EQ-2",
@@ -378,7 +414,7 @@ describe("exportación: mismas filas que la consulta", () => {
 
   it("PDF con muchas filas: varias páginas y el xref apunta a cada objeto", () => {
     const muchas = Array.from({ length: 120 }, (_, i) =>
-      parada({ id: String(i), codigo: `ST-${String(i).padStart(6, "0")}` }),
+      intervencion({ id: String(i), codigo: `ST-${String(i).padStart(6, "0")}` }),
     );
     const pdf = Buffer.from(
       crearPdf(pdfDiario("X", "2026-11-19", muchas)),
@@ -401,6 +437,27 @@ const A = "0190a1b2-0000-7000-8000-00000000000a";
 const UUID = "0190a1b2-0000-7000-8000-000000000001";
 const AHORA = new Date("2026-11-19T17:00:00Z"); // 12:00 en Lima
 
+// Lo que agrega el detalle del F-40 (vacío: intervención sin cerrar).
+const F40_VACIO = {
+  fotos: [],
+  motivoId: "m-mci",
+  lugarId: null,
+  frenteId: null,
+  areaParadaId: null,
+  areaDemoraId: null,
+  sistemas: [],
+  tareas: [],
+  materiales: [],
+  firmas: [],
+  historial: [],
+  vbPor: null,
+  vbEn: null,
+  cierraBacklog: null,
+  analisis: null,
+  pendientes: [],
+  registroEngraseId: null,
+};
+
 const actor = (rol: string): Actor => ({
   id: `u-${rol}`,
   email: "x@a.pe",
@@ -413,20 +470,32 @@ const actor = (rol: string): Actor => ({
 });
 
 function repos(
-  opciones: { otras?: Parada[]; detalle?: ParadaDetalle | null } = {},
+  opciones: { otras?: Intervencion[]; detalle?: IntervencionDetalle | null } = {},
 ) {
   const llamadas: string[] = [];
   const filtros: unknown[] = [];
-  const r: ReposParadas = {
+  const r: ReposIntervenciones = {
     lector: {
       reporte: async (f) => {
         filtros.push(f);
         return opciones.otras ?? [];
       },
+      ranking: async (p) => {
+        filtros.push({ ranking: p });
+        return opciones.otras ?? [];
+      },
       obtener: async () => opciones.detalle ?? null,
       opciones: async () => ({
         equipos: [
-          { id: "eq", codigo: "EQ-1", movilizado: true, horometro: 100 },
+          {
+            id: "eq",
+            codigo: "EQ-1",
+            categoria: "Camión",
+            movilizado: true,
+            horometro: 100,
+            frenteId: null,
+            lugarId: null,
+          },
         ],
         motivos: [
           {
@@ -438,10 +507,16 @@ function repos(
         ],
         areas: [],
         personas: [],
+        lugares: [],
+        frentes: [],
+        sistemas: [],
+        supervisores: [],
+        tiposGrasa: [],
       }),
       nombreEmpresa: async () => "Minera Sur",
+      archivos: async () => new Map(),
     },
-    paradas: {
+    intervenciones: {
       iniciar: async (_d, fotos, confirmar) => {
         llamadas.push(`iniciar:${fotos.length}:${confirmar}`);
         return ok({ id: UUID });
@@ -450,6 +525,14 @@ function repos(
         llamadas.push(`cerrar:${confirmar}`);
         return ok(undefined);
       },
+      registrar: async () => ok({ id: UUID }),
+      editar: async () => ok(undefined),
+      darVb: async (_id, aprobar) => {
+        llamadas.push(`vb:${aprobar}`);
+        return ok(undefined);
+      },
+      eliminar: async () => ok(undefined),
+      cerrarOt: async () => ok({ id: UUID }),
       importar: async (filas) =>
         ok([
           {
@@ -480,7 +563,7 @@ function repos(
         },
         crear: async (datos, _f, clave) => {
           llamadas.push(
-            `backlog:${clave}:${datos.paradaId}:${datos.fechaObservacion}`,
+            `backlog:${clave}:${datos.intervencionId}:${datos.fechaObservacion}`,
           );
           return ok({ id: "bk" });
         },
@@ -555,6 +638,11 @@ const inicio = (extra: Partial<IniciarEntrada> = {}): IniciarEntrada => ({
     horometroInicio: "100",
     responsableId: "",
     responsableExterno: "Taller X",
+    tipoParada: "NO_PLANIFICADA",
+    turno: "DIA",
+    lugarId: UUID,
+    frenteId: UUID,
+    sintoma: "",
     clave: UUID,
   }),
   equipoId: "eq",
@@ -563,10 +651,10 @@ const inicio = (extra: Partial<IniciarEntrada> = {}): IniciarEntrada => ({
 });
 
 describe("casos de uso", () => {
-  it("iniciar: no en el futuro; el cruce se pide confirmar; confirmado sube fotos a paradas", async () => {
+  it("iniciar: no en el futuro; el cruce se pide confirmar; confirmado sube fotos a intervenciones", async () => {
     const { r, llamadas } = repos({
       otras: [
-        parada({
+        intervencion({
           estado: "ABIERTA",
           fin: null,
           motivoCodigo: "PM1",
@@ -574,7 +662,7 @@ describe("casos de uso", () => {
         }),
       ],
     });
-    const f = await iniciarParada(
+    const f = await iniciarIntervencion(
       actor("TECNICO"),
       inicio({ inicio: "2026-11-19T12:01" }),
       [],
@@ -582,9 +670,9 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(f.ok || f.error.message).toBe("fecha_futura");
-    const c = await iniciarParada(actor("TECNICO"), inicio(), [], r, AHORA);
+    const c = await iniciarIntervencion(actor("TECNICO"), inicio(), [], r, AHORA);
     expect(c.ok || c.error.message).toBe("cruce");
-    const s = await iniciarParada(
+    const s = await iniciarIntervencion(
       actor("TECNICO"),
       inicio({ confirmarCruce: true }),
       [jpg(640, 480)],
@@ -592,14 +680,14 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(s.ok).toBe(true);
-    expect(llamadas).toEqual(["subir:paradas", "iniciar:1:true"]);
+    expect(llamadas).toEqual(["subir:intervenciones", "iniciar:1:true"]);
   });
 
   it("iniciar: duplicado bloquea aunque se confirme; el gerente no registra", async () => {
     const { r } = repos({
-      otras: [parada({ inicio: "2026-11-19T08:00", fin: "2026-11-19T09:00" })],
+      otras: [intervencion({ inicio: "2026-11-19T08:00", fin: "2026-11-19T09:00" })],
     });
-    const d = await iniciarParada(
+    const d = await iniciarIntervencion(
       actor("SUPERVISOR"),
       inicio({ confirmarCruce: true }),
       [],
@@ -607,36 +695,50 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(d.ok || d.error.message).toBe("duplicado");
-    const g = await iniciarParada(actor("GERENTE"), inicio(), [], r, AHORA);
+    const g = await iniciarIntervencion(actor("GERENTE"), inicio(), [], r, AHORA);
     expect(g.ok || g.error.code).toBe("FORBIDDEN");
   });
 
   const cierre = (extra: Partial<CerrarEntrada> = {}): CerrarEntrada => ({
     ...cerrarSchema.parse({
-      paradaId: UUID,
+      intervencionId: UUID,
       fin: "2026-11-19T11:00",
       horometroFin: "104",
-      descripcion: "Cambio",
-      areaDemoraId: "",
-      areaParadaId: "",
+      horasReales: "2",
+      tipoParada: "NO_PLANIFICADA",
+      motivoId: UUID,
+      motivoOtro: "",
+      turno: "DIA",
+      lugarId: UUID,
+      frenteId: UUID,
+      areaParadaId: UUID,
+      areaDemoraId: UUID,
+      supervisorId: UUID,
+      sistemas: [UUID],
+      sistemaOtro: "",
+      tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+      materiales: [],
+      observaciones: "",
       hallazgo: "",
+      engrase: null,
+      fotosMeta: [],
       clave: UUID,
     }),
     ...extra,
   });
-  const abierta: ParadaDetalle = {
-    ...parada({
+  const abierta: IntervencionDetalle = {
+    ...intervencion({
       estado: "ABIERTA",
       fin: null,
       duracionHoras: null,
       horometroFin: null,
     }),
-    fotos: [],
+    ...F40_VACIO,
   };
 
   it("cerrar: salida antes y horómetro que baja bloquean; ya cerrada es conflicto", async () => {
     const { r, llamadas } = repos({ detalle: abierta });
-    const a = await cerrarParada(
+    const a = await cerrarIntervencion(
       actor("TECNICO"),
       cierre({ fin: "2026-11-19T07:00" }),
       [],
@@ -644,7 +746,7 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(a.ok || a.error.message).toBe("salida_antes");
-    const b = await cerrarParada(
+    const b = await cerrarIntervencion(
       actor("TECNICO"),
       cierre({ horometroFin: 99 }),
       [],
@@ -653,10 +755,10 @@ describe("casos de uso", () => {
     );
     expect(b.ok || b.error.message).toBe("horometro_baja");
     expect(
-      (await cerrarParada(actor("TECNICO"), cierre(), [], r, AHORA)).ok,
+      (await cerrarIntervencion(actor("TECNICO"), cierre(), [], r, AHORA)).ok,
     ).toBe(true);
     expect(llamadas).toEqual(["cerrar:false"]);
-    const c = await cerrarParada(
+    const c = await cerrarIntervencion(
       actor("TECNICO"),
       cierre(),
       [],
@@ -666,15 +768,18 @@ describe("casos de uso", () => {
     expect(c.ok || c.error.code).toBe("CONFLICT");
   });
 
-  it("cerrar: máximo 5 fotos entre todas", async () => {
+  it("cerrar: máximo 6 fotos entre todas", async () => {
     const llena = {
       ...abierta,
-      fotos: Array.from({ length: 5 }, (_, i) => ({
+      fotos: Array.from({ length: 6 }, (_, i) => ({
         id: String(i),
+        ruta: `x/${i}.jpg`,
         url: null,
+        etapa: "DESPUES" as const,
+        descripcion: null,
       })),
     };
-    const x = await cerrarParada(
+    const x = await cerrarIntervencion(
       actor("TECNICO"),
       cierre(),
       [jpg(640, 480)],
@@ -686,13 +791,13 @@ describe("casos de uso", () => {
 
   it("backlog desde hallazgo: clave = id de la parada, observado el día de la salida", async () => {
     const conHallazgo = {
-      ...parada({ hallazgo: "Abrazadera rota" }),
-      fotos: [],
+      ...intervencion({ hallazgo: "Abrazadera rota" }),
+      ...F40_VACIO,
     };
     const { r, llamadas } = repos({ detalle: conHallazgo });
     const x = await backlogDesdeHallazgo(
       actor("TECNICO"),
-      { paradaId: UUID, componente: "Abrazadera", criticidad: "ALTA" },
+      { intervencionId: UUID, componente: "Abrazadera", criticidad: "ALTA" },
       r,
       AHORA,
     );
@@ -702,17 +807,17 @@ describe("casos de uso", () => {
     ]);
     const sin = await backlogDesdeHallazgo(
       actor("TECNICO"),
-      { paradaId: UUID, componente: "x", criticidad: "ALTA" },
-      repos({ detalle: { ...parada(), fotos: [] } }).r,
+      { intervencionId: UUID, componente: "x", criticidad: "ALTA" },
+      repos({ detalle: { ...intervencion(), ...F40_VACIO } }).r,
       AHORA,
     );
-    expect(sin.ok || sin.error.message).toBe("parada_no_valida");
+    expect(sin.ok || sin.error.message).toBe("intervencion_no_valida");
   });
 
   it("importar: resume creadas, ya importadas, cruces, backlogs y errores; el técnico no importa", async () => {
     const xlsx = crearXlsx([{ nombre: "x", filas: [["a"]] }]);
     const { r } = repos();
-    const x = await importarParadas(actor("PLANIFICADOR"), xlsx, r);
+    const x = await importarIntervenciones(actor("PLANIFICADOR"), xlsx, r);
     expect(x.ok && x.value).toEqual({
       creadas: 1,
       repetidas: 1,
@@ -722,9 +827,11 @@ describe("casos de uso", () => {
         { fila: 4, motivo: "La salida debe ser posterior a la parada." },
       ],
     });
-    const t = await importarParadas(actor("TECNICO"), xlsx, r);
+    const t = await importarIntervenciones(actor("TECNICO"), xlsx, r);
     expect(t.ok || t.error.code).toBe("FORBIDDEN");
-    const n = await importarParadas(
+    const s = await importarIntervenciones(actor("SUPERVISOR"), xlsx, r);
+    expect(s.ok || s.error.code).toBe("FORBIDDEN");
+    const n = await importarIntervenciones(
       actor("PLANIFICADOR"),
       new Uint8Array([1, 2, 3, 4, 5]),
       r,
@@ -732,15 +839,15 @@ describe("casos de uso", () => {
     expect(n.ok || n.error.message).toBe("NO_XLSX");
   });
 
-  it("reportes: rango máximo de 366 días; ranking y exportaciones usan la misma consulta", async () => {
-    const { r, filtros } = repos({ otras: [parada()] });
-    const largo = await reporteParadas(
+  it("reportes: rango máximo de 366 días; el ranking usa su consulta de toda la empresa", async () => {
+    const { r, filtros } = repos({ otras: [intervencion()] });
+    const largo = await reporteIntervenciones(
       actor("GERENTE"),
       { desde: "2025-01-01", hasta: "2026-11-19" },
       r,
     );
     expect(largo.ok || largo.error.message).toBe("rango_no_valido");
-    const rk = await rankingParadas(
+    const rk = await rankingIntervenciones(
       actor("GERENTE"),
       { desde: "2026-11-01", hasta: "2026-11-30" },
       r,
@@ -749,15 +856,321 @@ describe("casos de uso", () => {
       { equipoId: "eq", equipo: "EQ-1", fallas: 1, horas: 2 },
     ]);
     const pdf = await exportarDiario(actor("GERENTE"), "2026-11-19", r);
-    expect(pdf.ok && pdf.value.nombre).toBe("paradas-2026-11-19.pdf");
+    expect(pdf.ok && pdf.value.nombre).toBe("intervenciones-2026-11-19.pdf");
     const xl = await exportarMensual(actor("GERENTE"), "2026-02", r);
-    expect(xl.ok && xl.value.nombre).toBe("paradas-2026-02.xlsx");
+    expect(xl.ok && xl.value.nombre).toBe("intervenciones-2026-02.xlsx");
     expect(filtros).toEqual([
-      { desde: "2026-11-01", hasta: "2026-11-30" },
+      { ranking: { desde: "2026-11-01", hasta: "2026-11-30" } },
       { desde: "2026-11-19", hasta: "2026-11-19" },
       { desde: "2026-02-01", hasta: "2026-02-28" },
     ]);
     const sin = await exportarDiario(null, "2026-11-19", r);
     expect(sin.ok || sin.error.code).toBe("UNAUTHENTICATED");
+  });
+});
+
+describe("acceso a intervenciones", () => {
+  it("recurso propio: técnico y supervisor registran y corrigen; el gerente solo lee; solo el planificador elimina", () => {
+    expect(puede("TECNICO", "crear", "intervenciones")).toBe(true);
+    expect(puede("TECNICO", "editar", "intervenciones")).toBe(true);
+    expect(puede("SUPERVISOR", "editar", "intervenciones")).toBe(true);
+    expect(puede("GERENTE", "leer", "intervenciones")).toBe(true);
+    expect(puede("GERENTE", "crear", "intervenciones")).toBe(false);
+    expect(puede("PLANIFICADOR", "dar_baja", "intervenciones")).toBe(true);
+    expect(puede("SUPERVISOR", "dar_baja", "intervenciones")).toBe(false);
+    expect(puede("SUPERADMIN", "leer", "intervenciones")).toBe(false);
+  });
+
+  it("corrige quien la creó o su responsable; el supervisor asignado no; el planificador sí", () => {
+    const i = { creadoPor: "u-1", responsableId: "p-2" };
+    const yo = (id: string, rol: string, personaId: string | null) => ({ id, rol, personaId });
+    expect(puedeCorregir(yo("u-1", "TECNICO", "p-1"), i)).toBe(true);
+    expect(puedeCorregir(yo("u-9", "TECNICO", "p-2"), i)).toBe(true);
+    expect(puedeCorregir(yo("u-9", "TECNICO", "p-9"), i)).toBe(false);
+    expect(puedeCorregir(yo("u-8", "SUPERVISOR", "p-8"), i)).toBe(false);
+    expect(puedeCorregir(yo("u-7", "PLANIFICADOR", "p-7"), i)).toBe(true);
+    expect(puedeCorregir(yo("u-6", "GERENTE", "p-6"), i)).toBe(false);
+    expect(puedeCorregir(yo("u-1", "TECNICO", null), { creadoPor: null, responsableId: null })).toBe(false);
+  });
+});
+
+describe("V°B° y tiempo real", () => {
+  const i = { creadoPor: "u-t", responsableId: "p-t", supervisorId: "u-s1", vbEstado: "PENDIENTE" };
+  const yo = (id: string, rol: string, personaId: string) => ({ id, rol, personaId });
+  it("valida el supervisor asignado o el planificador; nunca lo propio ni lo que no está pendiente", () => {
+    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), i)).toBe(true);
+    expect(puedeValidar(yo("u-s2", "SUPERVISOR", "p-s2"), i)).toBe(false);
+    expect(puedeValidar(yo("u-p", "PLANIFICADOR", "p-p"), i)).toBe(true);
+    expect(puedeValidar(yo("u-t", "TECNICO", "p-t"), i)).toBe(false);
+    expect(puedeValidar(yo("u-p", "PLANIFICADOR", "p-p"), { ...i, creadoPor: "u-p" })).toBe(false);
+    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-t"), i)).toBe(false);
+    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), { ...i, vbEstado: "OBSERVADO" })).toBe(false);
+    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), { ...i, vbEstado: null })).toBe(false);
+  });
+  it("tiempo real: mayor que cero y no más que el tiempo entre fechas", () => {
+    expect(horasRealesValidas(1.5, 2)).toBe(true);
+    expect(horasRealesValidas(2, 2)).toBe(true);
+    expect(horasRealesValidas(2.01, 2)).toBe(false);
+    expect(horasRealesValidas(0, 2)).toBe(false);
+    expect(horasRealesValidas(3.33, 10 / 3)).toBe(true);
+  });
+});
+
+describe("F-40: registrar, editar y V°B°", () => {
+  const cerrada: IntervencionDetalle = {
+    ...intervencion({ vbEstado: "PENDIENTE", supervisorId: "u-SUPERVISOR" }),
+    ...F40_VACIO,
+  };
+  const f40 = {
+    fin: "2026-11-19T10:00",
+    horometroFin: "102",
+    horasReales: "2",
+    tipoParada: "NO_PLANIFICADA",
+    motivoId: UUID,
+    motivoOtro: "",
+    turno: "DIA",
+    lugarId: UUID,
+    frenteId: UUID,
+    areaParadaId: UUID,
+    areaDemoraId: UUID,
+    supervisorId: UUID,
+    sistemas: [UUID],
+    sistemaOtro: "",
+    tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+    materiales: [],
+    observaciones: "",
+    hallazgo: "",
+    engrase: null,
+    fotosMeta: [],
+    clave: UUID,
+  };
+
+  it("registrar: el tiempo real no supera el de las fechas; sin sistema ni tarea no pasa el formulario", async () => {
+    const entrada = {
+      ...registrarSchema.parse({
+        ...f40,
+        equipoId: UUID,
+        inicio: "2026-11-19T08:00",
+        horometroInicio: "100",
+        responsableId: "",
+        responsableExterno: "Taller X",
+        horasReales: "3",
+      }),
+      equipoId: "eq",
+      motivoId: "m-mci",
+    };
+    const r = await registrarIntervencion(actor("TECNICO"), entrada, [], repos().r, AHORA);
+    expect(r.ok || r.error.message).toBe("horas_reales");
+    const sin = registrarSchema.safeParse({
+      ...f40,
+      equipoId: UUID,
+      inicio: "2026-11-19T08:00",
+      horometroInicio: "100",
+      responsableId: UUID,
+      responsableExterno: "",
+      sistemas: [],
+      tareas: [],
+    });
+    expect(sin.success).toBe(false);
+    const msgs = sin.success ? [] : sin.error.issues.map((i) => i.message);
+    expect(msgs).toContain("Describe al menos un trabajo realizado.");
+    expect(msgs).toContain("Marca al menos un sistema intervenido.");
+  });
+
+  it("editar: el supervisor asignado no corrige; quien la registró sí", async () => {
+    const entrada = { ...cerrarSchema.parse({ ...f40, intervencionId: UUID }), version: 1, quitarFotos: [] };
+    const s = await editarIntervencion(actor("SUPERVISOR"), entrada, [], repos({ detalle: cerrada }).r, AHORA);
+    expect(s.ok || s.error.code).toBe("FORBIDDEN");
+    const t = await editarIntervencion(actor("TECNICO"), entrada, [], repos({ detalle: cerrada }).r, AHORA);
+    expect(t.ok).toBe(true);
+  });
+
+  it("V°B°: el supervisor asignado aprueba; el técnico no; si ya no está pendiente es conflicto", async () => {
+    const { r, llamadas } = repos({ detalle: cerrada });
+    const vb = { intervencionId: UUID, aprobar: true, nota: null, clave: UUID };
+    expect((await darVbIntervencion(actor("SUPERVISOR"), vb, r)).ok).toBe(true);
+    expect(llamadas).toEqual(["vb:true"]);
+    const t = await darVbIntervencion(actor("TECNICO"), vb, r);
+    expect(t.ok || t.error.code).toBe("FORBIDDEN");
+    const ya = await darVbIntervencion(
+      actor("SUPERVISOR"),
+      vb,
+      repos({ detalle: { ...cerrada, vbEstado: "APROBADO" } }).r,
+    );
+    expect(ya.ok || ya.error.code).toBe("CONFLICT");
+  });
+});
+
+describe("PDF SGIF-FOR-MTTO-40", () => {
+  // JPEG mínimo (solo cabecera SOF0 de 4×2): basta para incrustarlo sin recomprimir.
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x04, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const aprobada: IntervencionDetalle = {
+    ...intervencion({ vbEstado: "APROBADO", horasReales: 1.5, lugar: "Campo", frente: "Lomadas 4" }),
+    ...F40_VACIO,
+    tareas: [{ descripcion: "Cambio de manguera", tecnico: "Tito", hh: 1.5 }],
+    materiales: [{ material: "Manguera 1/2", cantidad: 2, unidad: "UND", observacion: null }],
+    sistemas: [{ sistemaId: null, nombre: "Motor" }],
+    firmas: [
+      { tipo: "RESPONSABLE", ruta: "f/r.png", nombre: "Tito Técnico", cargo: "Mecánico", url: null, fecha: "2026-11-19T10:00:00" },
+      { tipo: "SUPERVISOR", ruta: "f/s.png", nombre: "Sara Sup", cargo: null, url: null, fecha: "2026-11-19T11:00:00" },
+    ],
+    fotos: [{ id: "f1", ruta: "x/1.jpg", url: null, etapa: "ANTES", descripcion: "Fuga" }],
+  };
+
+  it("una hoja con campos, tareas, materiales y las dos firmas; las fotos en la página siguiente", async () => {
+    const { r } = repos({ detalle: aprobada });
+    r.lector.archivos = async (rutas) => new Map(rutas.map((x) => [x, jpeg]));
+    const x = await exportarF40(actor("GERENTE"), UUID, r);
+    expect(x.ok && x.value.nombre).toBe("ST-000001-SGIF-FOR-MTTO-40.pdf");
+    const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
+    for (const t of ["Código: SGIF-FOR-MTTO-40", "N°: ST-000001", "1. Cambio de manguera", "Manguera 1/2", "Tito Técnico", "Sara Sup", "Antes · Fuga"]) {
+      expect(pdf).toContain(textoPdf(t));
+    }
+    expect(pdf).toContain(textoPdf("[ ] Planificada [X] No planificada [ ] Otros"));
+    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(3);
+    expect(pdf).toContain("/Count 2");
+  });
+
+  it("abierta no tiene PDF; sin la firma en el almacenamiento sale el aviso", async () => {
+    const abiertaF40 = { ...aprobada, estado: "ABIERTA" as const };
+    const a = await exportarF40(actor("GERENTE"), UUID, repos({ detalle: abiertaF40 }).r);
+    expect(a.ok || a.error.message).toBe("abierta");
+    const x = await exportarF40(actor("GERENTE"), UUID, repos({ detalle: aprobada }).r);
+    const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
+    expect(pdf).toContain(textoPdf("(firma no disponible)"));
+    expect(pdf).not.toContain("/Subtype /Image");
+  });
+});
+
+describe("lista: búsqueda, chips, tira y resumen", () => {
+  const filas = [
+    intervencion({ codigo: "RP-1", motivoCodigo: "MCI", sistema: "Hidráulico", inicio: "2026-11-17T08:00", duracionHoras: 2 }),
+    intervencion({ codigo: "RP-2", motivoCodigo: "PM1", esPlanificado: true, inicio: "2026-11-17T12:00", duracionHoras: 4 }),
+    intervencion({ codigo: "RP-3", motivoCodigo: "MCI", estado: "ABIERTA", fin: null, duracionHoras: null, inicio: "2026-11-18T09:00" }),
+  ];
+  it("filtra por motivo y busca sin tildes ni mayúsculas en varios campos", () => {
+    expect(filtrar(filas, { motivo: "MCI" }).map((p) => p.codigo)).toEqual(["RP-1", "RP-3"]);
+    expect(filtrar(filas, { q: "HIDRAULICO" }).map((p) => p.codigo)).toEqual(["RP-1"]);
+    expect(filtrar(filas, { q: "pérez" }).length).toBe(3);
+  });
+  it("resumen: solo cerradas, horas, % planificadas y horas por motivo", () => {
+    expect(resumen(filas)).toEqual({
+      cantidad: 2,
+      horas: 6,
+      planificadas: 50,
+      porMotivo: [{ motivo: "PM1", horas: 4 }, { motivo: "MCI", horas: 2 }],
+    });
+    expect(resumen([]).planificadas).toBe(0);
+  });
+  it("tira de 7 días y salto al último día con registros", () => {
+    expect(tiraSemana(filas, "2026-11-19")).toEqual([
+      { dia: "2026-11-13", n: 0 },
+      { dia: "2026-11-14", n: 0 },
+      { dia: "2026-11-15", n: 0 },
+      { dia: "2026-11-16", n: 0 },
+      { dia: "2026-11-17", n: 2 },
+      { dia: "2026-11-18", n: 1 },
+      { dia: "2026-11-19", n: 0 },
+    ]);
+    expect(diaPorDefecto(filas, "2026-11-19")).toBe("2026-11-18");
+    expect(diaPorDefecto(filas, "2026-11-17")).toBe("2026-11-17");
+    expect(diaPorDefecto([], "2026-11-19")).toBe("2026-11-19");
+  });
+});
+
+describe("cierre de OT con reporte completo", () => {
+  const base = {
+    backlogId: UUID,
+    inicio: "2026-11-19T08:00",
+    horometroInicio: "100",
+    responsableId: UUID,
+    responsableExterno: "",
+    fin: "2026-11-19T10:00",
+    horometroFin: "102",
+    horasReales: "2",
+    tipoParada: "NO_PLANIFICADA",
+    motivoId: UUID,
+    motivoOtro: "",
+    turno: "DIA",
+    lugarId: UUID,
+    frenteId: UUID,
+    areaParadaId: UUID,
+    areaDemoraId: UUID,
+    supervisorId: UUID,
+    sistemas: [UUID],
+    sistemaOtro: "",
+    tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+    materiales: [],
+    observaciones: "",
+    hallazgo: "",
+    engrase: null,
+    fotosMeta: [],
+    clave: UUID,
+    componente: "",
+    modoFalla: "",
+    causas: [],
+    causaOtra: "",
+    accion: "",
+    estadoFinal: "OPERATIVO",
+    proxHorometro: "",
+    proxTipo: "",
+    pendientes: [],
+    generarBacklogs: "on",
+  };
+  it("en MCI exige síntoma y causa raíz; con ellos pasa", async () => {
+    const sin = { ...cerrarOtSchema.parse({ ...base, sintoma: "" }), motivoId: "m-mci" };
+    const a = await cerrarOtConReporte(actor("TECNICO"), sin, [], repos().r, AHORA);
+    expect(a.ok || a.error.message).toBe("analisis_obligatorio");
+    const con = { ...cerrarOtSchema.parse({ ...base, sintoma: "Fuga", causas: ["Desgaste"] }), motivoId: "m-mci" };
+    expect((await cerrarOtConReporte(actor("TECNICO"), con, [], repos().r, AHORA)).ok).toBe(true);
+    expect(con.generarBacklogs).toBe(true);
+  });
+});
+
+describe("Excel con el formato de Google Forms", () => {
+  it("hoja 'Respuestas de formulario 1' con las columnas del documento; las abiertas no entran", () => {
+    const hojas = hojasMensual("2026-11", [
+      intervencion({ tipoParada: "NO_PLANIFICADA", sistema: "Motor", frente: "Lomadas 4", lugar: "Campo", horasReales: 1.5, nFotos: 2, observaciones: "Ok" }),
+      intervencion({ codigo: "RP-9", estado: "ABIERTA", fin: null }),
+    ]);
+    const f = hojas.find((h) => h.nombre === "Respuestas de formulario 1")!;
+    expect(f.filas[0]).toEqual([
+      "Marca temporal", "Flota", "Código", "Tipo de parada", "Motivo de parada", "Sistema", "Descripción",
+      "Responsable", "Frente", "Horómetro de parada", "Horómetro de salida", "Fecha y hora de parada",
+      "Fecha y hora de salida", "Tiempo real", "Responsable de la demora", "Responsable de la parada",
+      "Lugar", "Observaciones", "Foto",
+    ]);
+    expect(f.filas.length).toBe(2);
+    expect(f.filas[1]).toEqual([
+      "2026-11-19 10:05", "Camión", "EQ-1", "NO PLANIFICADA", "MCI", "Motor", "=SUMA(A1) cambio de manguera",
+      "Taller (Pérez) & Hijos", "Lomadas 4", 100, 102, "2026-11-19 08:00", "2026-11-19 10:00", 1.5, null,
+      "Mecánica", "Campo", "Ok", "(2 foto(s) en la app)",
+    ]);
+  });
+});
+
+describe("importar el Excel de Google Forms", () => {
+  const enc = [
+    "Marca temporal", "Flota", "Código", "Tipo de parada", "Motivo de parada", "Sistema", "Descripción",
+    "Responsable", "Frente", "Horómetro de parada", "Horómetro de salida", "Fecha y hora de parada",
+    "Fecha y hora de salida", "Tiempo real", "Responsable de la demora", "Responsable de la parada", "Lugar",
+    "Observaciones",
+  ];
+  const fila = (motivo: string, obs: string) => [
+    "2026-11-19 10:05", "Camión", "EQ-1", "NO PLANIFICADA", motivo, "Motor", "Cambio de filtro", "Tito",
+    "Lomadas 4", 100, 102, "19/11/2026 08:00", "19/11/2026 10:00", 2, "MANTENIMIENTO", "MANTENIMIENTO", "CAMPO", obs,
+  ];
+  it("sin columna de ID: lo arma del contenido (mismo archivo, mismo ID); mapea motivos y hallazgos", () => {
+    const r = prepararImportacion([enc, fila("MP1", "Revisar sello"), fila("LUBRICACIÓN", "Materiales: grasa")], 10);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.validas.map((v) => v.motivo)).toEqual(["PM1", "ENGRASE"]);
+    expect(r.validas[0].hallazgo).toBe("Revisar sello");
+    expect(r.validas[1].hallazgo).toBeNull();
+    expect(r.validas[0].areaParada).toBe("MANTENIMIENTO");
+    expect(r.validas[0].idImportacion).toMatch(/^GF-[0-9a-f]{8}$/);
+    const otra = prepararImportacion([enc, fila("MP1", "Revisar sello")], 10);
+    expect(otra.ok && otra.validas[0].idImportacion).toBe(r.validas[0].idImportacion);
+    expect(r.validas[0].idImportacion).not.toBe(r.validas[1].idImportacion);
   });
 });

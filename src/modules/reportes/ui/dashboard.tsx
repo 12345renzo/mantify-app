@@ -95,7 +95,7 @@ export function Bloque({
 }
 
 const TIPO: Record<TipoBandeja, string> = {
-  PARADA: "Parada",
+  INTERVENCION: "Intervención",
   VALIDACION: "Validación",
   BACKLOG: "Backlog",
   PREVENTIVO: "Preventivo",
@@ -235,7 +235,7 @@ export function DashboardGestion({
         />
         <Bloque
           titulo="Equipos con más fallas (mes)"
-          color="var(--mod-paradas)"
+          color="var(--mod-intervenciones)"
         >
           {d.fallas.length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted">
@@ -263,7 +263,7 @@ export function DashboardGestion({
             </ol>
           )}
           <Link
-            href="/paradas?vista=ranking"
+            href="/intervenciones?vista=ranking"
             className="block border-t border-border px-5 py-2.5 text-xs font-semibold text-primary hover:bg-surface-2"
           >
             Ver ranking completo
@@ -409,7 +409,7 @@ export function DashboardGestion({
       </div>
       <Bloque
         titulo="Horas de trabajo (paradas cerradas del mes)"
-        color="var(--mod-paradas)"
+        color="var(--mod-intervenciones)"
         cifras={[{ etiqueta: "Total", valor: `${nf.format(d.horas.total)} h` }]}
       >
         {d.horas.porEquipo.length > 0 && (

@@ -2,7 +2,7 @@ import type { FechaISO } from "@/shared/kernel/fechas";
 import type { ColumnaPdf, TablaPdf } from "@/shared/exportar/pdf";
 import type { Hoja } from "@/shared/exportar/xlsx";
 import { rankingFallas } from "../domain/ranking-fallas";
-import type { Parada } from "./repositorios";
+import type { Intervencion } from "./repositorios";
 
 const nf = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 });
 const hora = (t: string | null) => (t ? t.replace("T", " ") : "");
@@ -23,7 +23,7 @@ export const COLUMNAS_DIARIO: ColumnaPdf[] = [
   { titulo: "Estado", ancho: 48 },
 ];
 
-export function filaDiario(p: Parada): string[] {
+export function filaDiario(p: Intervencion): string[] {
   return [
     p.codigo,
     p.equipo,
@@ -43,38 +43,38 @@ export function filaDiario(p: Parada): string[] {
 export function pdfDiario(
   empresa: string,
   fecha: FechaISO,
-  paradas: Parada[],
+  intervenciones: Intervencion[],
 ): TablaPdf {
   return {
-    titulo: `Reporte diario de paradas · ${fecha.split("-").reverse().join("/")}`,
-    subtitulo: `${empresa} · ${paradas.length} ${paradas.length === 1 ? "intervención" : "intervenciones"}`,
+    titulo: `Reporte diario de intervenciones · ${fecha.split("-").reverse().join("/")}`,
+    subtitulo: `${empresa} · ${intervenciones.length} ${intervenciones.length === 1 ? "intervención" : "intervenciones"}`,
     columnas: COLUMNAS_DIARIO,
-    filas: paradas.map(filaDiario),
+    filas: intervenciones.map(filaDiario),
   };
 }
 
 // Mensual: resumen por equipo (ranking incluido) y el detalle de cada parada.
-export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
+export function hojasMensual(mes: string, intervenciones: Intervencion[]): Hoja[] {
   const [anio, m] = mes.split("-");
   const ultimo = new Date(Date.UTC(Number(anio), Number(m), 0)).getUTCDate();
   const periodo = { desde: `${mes}-01`, hasta: `${mes}-${ultimo}` };
   const ranking = new Map(
-    rankingFallas(paradas, periodo).map((r, i) => [
+    rankingFallas(intervenciones, periodo).map((r, i) => [
       r.equipoId,
       { ...r, puesto: i + 1 },
     ]),
   );
   const porEquipo = new Map<
     string,
-    { equipo: string; paradas: number; horas: number }
+    { equipo: string; intervenciones: number; horas: number }
   >();
-  for (const p of paradas) {
+  for (const p of intervenciones) {
     const e = porEquipo.get(p.equipoId) ?? {
       equipo: p.equipo,
-      paradas: 0,
+      intervenciones: 0,
       horas: 0,
     };
-    e.paradas++;
+    e.intervenciones++;
     e.horas = Math.round((e.horas + (p.duracionHoras ?? 0)) * 100) / 100;
     porEquipo.set(p.equipoId, e);
   }
@@ -91,7 +91,7 @@ export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
       filas: [
         [
           "Equipo",
-          "Paradas",
+          "Intervenciones",
           "Horas paradas",
           "No planificadas",
           "Horas no planificadas",
@@ -99,7 +99,7 @@ export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
         ],
         ...resumen.map((e) => [
           e.equipo,
-          e.paradas,
+          e.intervenciones,
           e.horas,
           e.falla?.fallas ?? 0,
           e.falla?.horas ?? 0,
@@ -108,7 +108,7 @@ export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
       ],
     },
     {
-      nombre: "Paradas",
+      nombre: "Intervenciones",
       filas: [
         [
           "Código",
@@ -129,7 +129,7 @@ export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
           "Estado",
           "Backlog",
         ],
-        ...paradas.map((p) => [
+        ...intervenciones.map((p) => [
           p.codigo,
           p.equipo,
           p.motivoCodigo,
@@ -150,5 +150,65 @@ export function hojasMensual(mes: string, paradas: Parada[]): Hoja[] {
         ]),
       ],
     },
+    hojaFormulario(intervenciones),
   ];
+}
+
+const TIPO: Record<string, string> = {
+  PLANIFICADA: "PLANIFICADA",
+  NO_PLANIFICADA: "NO PLANIFICADA",
+  OTROS: "OTROS",
+};
+
+// Mismas columnas que la hoja de Google Forms original; las paradas abiertas no entran hasta cerrarse.
+function hojaFormulario(intervenciones: Intervencion[]): Hoja {
+  return {
+    nombre: "Respuestas de formulario 1",
+    filas: [
+      [
+        "Marca temporal",
+        "Flota",
+        "Código",
+        "Tipo de parada",
+        "Motivo de parada",
+        "Sistema",
+        "Descripción",
+        "Responsable",
+        "Frente",
+        "Horómetro de parada",
+        "Horómetro de salida",
+        "Fecha y hora de parada",
+        "Fecha y hora de salida",
+        "Tiempo real",
+        "Responsable de la demora",
+        "Responsable de la parada",
+        "Lugar",
+        "Observaciones",
+        "Foto",
+      ],
+      ...intervenciones
+        .filter((p) => p.estado === "CERRADA")
+        .map((p) => [
+          hora(p.creadoEn),
+          p.flota,
+          p.equipo,
+          TIPO[p.tipoParada],
+          p.motivoCodigo,
+          p.sistema,
+          p.descripcion,
+          p.responsable,
+          p.frente,
+          p.horometroInicio,
+          p.horometroFin,
+          hora(p.inicio),
+          hora(p.fin),
+          p.horasReales ?? p.duracionHoras,
+          p.areaDemora,
+          p.areaParada,
+          p.lugar,
+          p.observaciones,
+          p.nFotos ? `(${p.nFotos} foto(s) en la app)` : null,
+        ]),
+    ],
+  };
 }
