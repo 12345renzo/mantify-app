@@ -1,6 +1,13 @@
 "use client";
 
-import { startTransition, useState, type FormEvent, type ReactNode } from "react";
+import {
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   CAUSAS_RAIZ,
   ETAPAS_FOTO,
@@ -13,15 +20,24 @@ import {
   type IntervencionDetalle,
   type OpcionesIntervencion,
 } from "@/modules/intervenciones/application/repositorios";
-import { duracionHoras, esFechaHora } from "@/modules/intervenciones/domain/duracion";
+import {
+  ahoraEn,
+  duracionHoras,
+  esFechaHora,
+} from "@/modules/intervenciones/domain/duracion";
 import { MAX_FOTOS_INTERVENCION } from "@/modules/intervenciones/domain/revision-intervencion";
 import { Campo } from "@/shared/ui/campo";
 import { comprimirImagen } from "@/shared/ui/comprimir-imagen";
 import { boton, campo } from "@/shared/ui/estilos";
-import { PieFormulario, useAccionModal, useModal } from "@/shared/ui/formulario-modal";
+import {
+  PieFormulario,
+  useAccionModal,
+  useModal,
+} from "@/shared/ui/formulario-modal";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
 import { Clave } from "../trabajos/modales-trabajo";
+import { pdfVistaPrevia, precargarFirmaPdf } from "./vista-previa-pdf";
 import {
   cerrarAction,
   cerrarOtAction,
@@ -78,7 +94,9 @@ function conFotosF40(enviar: (fd: FormData) => void) {
 export function alEnviar(enviar: (fd: FormData) => void) {
   return (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    enviar(new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter));
+    enviar(
+      new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter),
+    );
   };
 }
 
@@ -91,9 +109,21 @@ const json = <T,>(v: string | undefined, porDefecto: T): T => {
 };
 
 // En PC (lg) las secciones van de a dos columnas; las que llevan tablas o filas largas ocupan todo el ancho.
-function Seccion({ n, titulo, completa, children }: { n: string; titulo: string; completa?: boolean; children: ReactNode }) {
+function Seccion({
+  n,
+  titulo,
+  completa,
+  children,
+}: {
+  n: string;
+  titulo: string;
+  completa?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <fieldset className={`grid content-start gap-4 rounded-xl border border-border p-4 sm:grid-cols-2 ${completa ? "lg:col-span-2" : ""}`}>
+    <fieldset
+      className={`grid content-start gap-4 rounded-xl border border-border p-4 sm:grid-cols-2 ${completa ? "lg:col-span-2" : ""}`}
+    >
       <legend className="flex items-center gap-2 px-1 text-xs font-semibold tracking-[0.08em] text-muted uppercase">
         <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary-soft px-1.5 text-[11px] text-fg">
           {n}
@@ -121,12 +151,25 @@ export function ModalF40({
   yo: Yo;
 }) {
   const m = useModal();
-  const texto = { registrar: "Intervención", cerrar: "Cerrar parada", editar: "Editar", ot: "Cerrar con reporte F-40" }[modo];
+  // La hora que trae la página es la de cuando se cargó (puede ser de ayer si la pestaña quedó
+  // abierta): al abrir el formulario se toma la hora actual de Perú. El servidor vuelve a revisarla.
+  const [ahoraAlAbrir, setAhoraAlAbrir] = useState(ahora);
+  const abrir = () => {
+    const actual = ahoraEn("America/Lima");
+    setAhoraAlAbrir(actual > ahora ? actual : ahora);
+    m.abrir();
+  };
+  const texto = {
+    registrar: "Intervención",
+    cerrar: "Cerrar parada",
+    editar: "Editar",
+    ot: "Cerrar con reporte F-40",
+  }[modo];
   return (
     <>
       <button
         type="button"
-        onClick={m.abrir}
+        onClick={abrir}
         className={modo === "editar" ? boton.secundario : boton.primario}
       >
         {modo === "registrar" && <IconoMas width={18} height={18} />}
@@ -136,6 +179,7 @@ export function ModalF40({
         abierto={m.abierto}
         onCerrar={m.cerrar}
         ancho
+        confirmarSalida
         titulo={TITULO[modo]}
         descripcion={`Formato SGIF-FOR-MTTO-40 · Versión 00 · N° ${intervencion?.codigo ?? "se asigna al guardar"}`}
       >
@@ -145,7 +189,7 @@ export function ModalF40({
           opciones={opciones}
           intervencion={intervencion}
           backlog={backlog}
-          ahora={ahora}
+          ahora={ahoraAlAbrir}
           yo={yo}
           onCerrar={m.cerrar}
         />
@@ -171,10 +215,19 @@ function FormF40({
   yo: Yo;
   onCerrar: () => void;
 }) {
-  const accion = { registrar: registrarAction, cerrar: cerrarAction, editar: editarAction, ot: cerrarOtAction }[modo];
+  const accion = {
+    registrar: registrarAction,
+    cerrar: cerrarAction,
+    editar: editarAction,
+    ot: cerrarOtAction,
+  }[modo];
   // Registrar y cerrar OT piden también la parada y el responsable (no hay una intervención abierta antes).
   const nueva = modo === "registrar" || modo === "ot";
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(accion, onCerrar);
+  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
+    accion,
+    onCerrar,
+    true,
+  );
   const e = estado.errores ?? {};
   const tecnico = yo.rol === "TECNICO";
   const editando = modo === "editar" && p;
@@ -187,22 +240,25 @@ function FormF40({
     responsableExterno: "",
     fin: editando ? (p.fin ?? ahora) : ahora,
     horometroFin: p ? String(p.horometroFin ?? p.horometroInicio) : "",
-    horasReales: editando && p.horasReales !== null ? String(p.horasReales) : "",
+    horasReales:
+      editando && p.horasReales !== null ? String(p.horasReales) : "",
     tipoParada: p?.tipoParada ?? "NO_PLANIFICADA",
     motivoId: p?.motivoId ?? "",
     motivoOtro: p?.motivoOtro ?? "",
     turno: p?.turno ?? "DIA",
-    lugarId: p?.lugarId ?? "",
-    frenteId: p?.frenteId ?? "",
-    areaParadaId: p?.areaParadaId ?? "",
-    areaDemoraId: p?.areaDemoraId ?? "",
+    lugar: p?.lugar ?? "",
+    frente: p?.frente ?? "",
+    areaParada: p?.areaParada ?? "",
+    areaDemora: p?.areaDemora ?? "",
     supervisorId: p?.supervisorId ?? "",
     sistemaOtro: p?.sistemas.find((s) => s.sistemaId === null)?.nombre ?? "",
     observaciones: p?.observaciones ?? "",
     hallazgo: p?.hallazgo ?? "",
-    sistemas: JSON.stringify(p?.sistemas.flatMap((s) => (s.sistemaId ? [s.sistemaId] : [])) ?? []),
+    sistemas: JSON.stringify(
+      p?.sistemas.flatMap((s) => (s.sistemaId ? [s.sistemaId] : [])) ?? [],
+    ),
     tareas: JSON.stringify(
-      p?.tareas.map((t) => ({ descripcion: t.descripcion, tecnico: t.tecnico ?? "", hh: t.hh ?? "" })) ?? [],
+      p?.tareas.map((t) => ({ descripcion: t.descripcion })) ?? [],
     ),
     materiales: JSON.stringify(
       p?.materiales.map((x) => ({
@@ -226,18 +282,23 @@ function FormF40({
   // Mientras el usuario no escriba el tiempo real, se toma el de las fechas.
   const [horasAMano, setHorasAMano] = useState(v.horasReales !== "");
   const [externo, setExterno] = useState(!!v.responsableExterno);
-  const [lugarId, setLugarId] = useState(v.lugarId);
-  const [frenteId, setFrenteId] = useState(v.frenteId);
+  const [supervisorId, setSupervisorId] = useState(v.supervisorId);
   const [tareas, setTareas] = useState(() => {
-    const t = json<{ descripcion: string; tecnico: string; hh: string }[]>(v.tareas, []);
-    return t.length ? t : [{ descripcion: "", tecnico: "", hh: "" }];
+    const t = json<{ descripcion: string }[]>(v.tareas, []);
+    return t.length ? t : [{ descripcion: "" }];
   });
   const [materiales, setMateriales] = useState(() => {
-    const x = json<{ material: string; cantidad: string; unidad: string; observacion: string }[]>(
-      v.materiales,
-      [],
-    );
-    return x.length ? x : [{ material: "", cantidad: "", unidad: "", observacion: "" }];
+    const x = json<
+      {
+        material: string;
+        cantidad: string;
+        unidad: string;
+        observacion: string;
+      }[]
+    >(v.materiales, []);
+    return x.length
+      ? x
+      : [{ material: "", cantidad: "", unidad: "", observacion: "" }];
   });
   const [ranuras, setRanuras] = useState(1);
   const [pendientes, setPendientes] = useState(() => {
@@ -246,22 +307,99 @@ function FormF40({
   });
 
   const desde = p?.inicio ?? inicio;
-  const total = esFechaHora(desde) && esFechaHora(fin) ? duracionHoras(desde, fin) : null;
-  const horasMostradas = horasAMano ? horas : total !== null && total > 0 ? String(total) : "";
+  const total =
+    esFechaHora(desde) && esFechaHora(fin) ? duracionHoras(desde, fin) : null;
+  const horasMostradas = horasAMano
+    ? horas
+    : total !== null && total > 0
+      ? String(total)
+      : "";
   const motivo = opciones.motivos.find((x) => x.id === motivoId);
   const flotas = [...new Set(opciones.equipos.map((x) => x.categoria))].sort();
   const restantesFotos = MAX_FOTOS_INTERVENCION - (p?.fotos.length ?? 0);
-  const area = (tipo: "DEMORA" | "PARADA") => opciones.areas.filter((a) => a.tipo === tipo);
+  const supervisor = opciones.supervisores.find((x) => x.id === supervisorId);
+  const supervisorSinFirma = supervisor && !supervisor.tieneFirma;
+
+  // «Previsualizar PDF» se habilita cuando lo obligatorio está lleno (los campos con required, un sistema y una tarea).
+  const form = useRef<HTMLFormElement>(null);
+  const [completo, setCompleto] = useState(false);
+  const revisar = () => {
+    const f = form.current;
+    if (!f) return;
+    const fd = new FormData(f);
+    const lleno = (c: string) =>
+      fd.getAll(c).some((x) => typeof x === "string" && x.trim() !== "");
+    setCompleto(
+      f.checkValidity() &&
+        (lleno("sistemas") || lleno("sistemaOtro")) &&
+        lleno("tareaDescripcion"),
+    );
+  };
+  // Tras cada render (filas que se agregan o quitan, motivo que muestra otros campos).
+  useEffect(revisar);
+  // La vista previa lleva la firma propia: se pide al abrir el formulario, no al hacer clic.
+  useEffect(() => {
+    if (yo.personaId) precargarFirmaPdf();
+  }, [yo.personaId]);
+
+  // Vista previa: se arma en el navegador (sin guardar ni enviar nada) y se abre en otra pestaña.
+  const [previa, setPrevia] = useState<{ generando?: boolean; error?: string }>(
+    {},
+  );
+  async function previsualizar() {
+    const f = form.current;
+    if (!f) return;
+    // La pestaña se abre ya, en el clic: abierta después de generar, el navegador la bloquearía.
+    const ventana = window.open("", "_blank");
+    if (ventana) {
+      ventana.document.title = "Vista previa F-40";
+      ventana.document.body.textContent =
+        "Generando vista previa del reporte F-40…";
+    }
+    setPrevia({ generando: true });
+    const r = await pdfVistaPrevia(f, {
+      opciones,
+      intervencion: p,
+      equipoOt: backlog?.equipo,
+      personaId: yo.personaId,
+      ahora,
+    });
+    if ("error" in r) {
+      ventana?.close();
+      setPrevia({ error: r.error });
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([r.pdf as BlobPart], { type: "application/pdf" }),
+    );
+    if (ventana) ventana.location.href = url;
+    else {
+      // Ventanas emergentes bloqueadas: se descarga.
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vista-previa-F40.pdf";
+      a.click();
+    }
+    // La otra pestaña ya lo cargó; se libera la memoria.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setPrevia({});
+  }
 
   return (
-    <form onSubmit={alEnviar(conFotosF40(enviar))} noValidate>
+    <form
+      ref={form}
+      onSubmit={alEnviar(conFotosF40(enviar))}
+      onInput={revisar}
+      onChange={revisar}
+      noValidate
+    >
       <Clave />
       {p && <input type="hidden" name="intervencionId" value={p.id} />}
       {editando && <input type="hidden" name="version" value={p.version} />}
       {p?.vbEstado === "OBSERVADO" && (
         <p className="mx-6 mt-6 rounded-lg border border-bad/40 bg-bad-soft px-4 py-3 text-sm">
-          <strong className="font-semibold">Observado:</strong> {p.vbNota}. Corrige y guarda: vuelve a
-          validación.
+          <strong className="font-semibold">Observado:</strong> {p.vbNota}.
+          Corrige y guarda: vuelve a validación.
         </p>
       )}
       {backlog && <input type="hidden" name="backlogId" value={backlog.id} />}
@@ -269,12 +407,17 @@ function FormF40({
         <Seccion n="1–2" titulo="Identificación del equipo">
           {modo === "ot" ? (
             <p className="text-sm sm:col-span-2">
-              <span className="font-mono font-semibold">{backlog?.equipo}</span> · cierra el backlog{" "}
+              <span className="font-mono font-semibold">{backlog?.equipo}</span>{" "}
+              · cierra el backlog{" "}
               <span className="font-mono">{backlog?.codigo}</span>
             </p>
           ) : modo === "registrar" ? (
             <>
-              <Campo id="flota" label="Flota" ayuda="Elige la flota para ver solo sus códigos.">
+              <Campo
+                id="flota"
+                label="Flota"
+                ayuda="Elige la flota para ver solo sus códigos."
+              >
                 <select
                   id="flota"
                   value={flota}
@@ -292,19 +435,15 @@ function FormF40({
                   id="equipoId"
                   name="equipoId"
                   value={equipoId}
-                  onChange={(ev) => {
-                    const id = ev.currentTarget.value;
-                    setEquipoId(id);
-                    const eq = opciones.equipos.find((x) => x.id === id);
-                    // Frente y lugar de su última intervención, solo si están vacíos.
-                    if (eq?.frenteId && !frenteId) setFrenteId(eq.frenteId);
-                    if (eq?.lugarId && !lugarId) setLugarId(eq.lugarId);
-                  }}
+                  required
+                  onChange={(ev) => setEquipoId(ev.currentTarget.value)}
                   className={campo}
                 >
                   <option value="">Elige…</option>
                   {opciones.equipos
-                    .filter((x) => x.movilizado && (!flota || x.categoria === flota))
+                    .filter(
+                      (x) => x.movilizado && (!flota || x.categoria === flota),
+                    )
                     .map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.codigo} · {x.categoria}
@@ -323,12 +462,17 @@ function FormF40({
         <Seccion n="3–6" titulo="Inicio y fin de la intervención">
           {nueva ? (
             <>
-              <Campo id="inicio" label="3. Fecha y hora de parada" error={e.inicio}>
+              <Campo
+                id="inicio"
+                label="3. Fecha y hora de parada"
+                error={e.inicio}
+              >
                 <input
                   id="inicio"
                   name="inicio"
                   type="datetime-local"
                   max={ahora}
+                  required
                   value={inicio}
                   onChange={(ev) => setInicio(ev.currentTarget.value)}
                   className={campo}
@@ -339,13 +483,18 @@ function FormF40({
                 label="4. Horómetro o km (parada)"
                 error={e.horometroInicio}
                 ayuda={(() => {
-                  const eq = opciones.equipos.find((x) => x.id === equipoId || x.codigo === backlog?.equipo);
-                  return eq ? `Actual del equipo: ${nf.format(eq.horometro)}` : undefined;
+                  const eq = opciones.equipos.find(
+                    (x) => x.id === equipoId || x.codigo === backlog?.equipo,
+                  );
+                  return eq
+                    ? `Actual del equipo: ${nf.format(eq.horometro)}`
+                    : undefined;
                 })()}
               >
                 <input
                   id="horometroInicio"
                   name="horometroInicio"
+                  required
                   inputMode="decimal"
                   defaultValue={v.horometroInicio}
                   className={`${campo} tabular-nums`}
@@ -354,8 +503,12 @@ function FormF40({
             </>
           ) : (
             <p className="text-sm text-muted sm:col-span-2">
-              Parada: <span className="font-mono">{p?.inicio.replace("T", " ")}</span> · horómetro{" "}
-              <span className="font-mono">{nf.format(p?.horometroInicio ?? 0)}</span>
+              Parada:{" "}
+              <span className="font-mono">{p?.inicio.replace("T", " ")}</span> ·
+              horómetro{" "}
+              <span className="font-mono">
+                {nf.format(p?.horometroInicio ?? 0)}
+              </span>
             </p>
           )}
           <Campo id="fin" label="5. Fecha y hora de salida" error={e.fin}>
@@ -365,15 +518,21 @@ function FormF40({
               type="datetime-local"
               min={desde}
               max={ahora}
+              required
               value={fin}
               onChange={(ev) => setFin(ev.currentTarget.value)}
               className={campo}
             />
           </Campo>
-          <Campo id="horometroFin" label="6. Horómetro o km (salida)" error={e.horometroFin}>
+          <Campo
+            id="horometroFin"
+            label="6. Horómetro o km (salida)"
+            error={e.horometroFin}
+          >
             <input
               id="horometroFin"
               name="horometroFin"
+              required
               inputMode="decimal"
               defaultValue={v.horometroFin}
               className={`${campo} tabular-nums`}
@@ -402,13 +561,17 @@ function FormF40({
             <select
               id="motivoId"
               name="motivoId"
+              required
               value={motivoId}
               onChange={(ev) => {
                 const id = ev.currentTarget.value;
                 setMotivoId(id);
                 const mo = opciones.motivos.find((x) => x.id === id);
                 // MCI siempre no planificada; el resto, planificada (se puede cambiar).
-                if (mo) setTipoParada(mo.esPlanificado ? "PLANIFICADA" : "NO_PLANIFICADA");
+                if (mo)
+                  setTipoParada(
+                    mo.esPlanificado ? "PLANIFICADA" : "NO_PLANIFICADA",
+                  );
               }}
               className={campo}
             >
@@ -421,18 +584,41 @@ function FormF40({
             </select>
           </Campo>
           {motivo?.codigo === "OTROS" && (
-            <Campo id="motivoOtro" label="Otro motivo" error={e.motivoOtro} ancho>
-              <input id="motivoOtro" name="motivoOtro" maxLength={120} defaultValue={v.motivoOtro} className={campo} />
+            <Campo
+              id="motivoOtro"
+              label="Otro motivo"
+              error={e.motivoOtro}
+              ancho
+            >
+              <input
+                id="motivoOtro"
+                name="motivoOtro"
+                required
+                maxLength={120}
+                defaultValue={v.motivoOtro}
+                className={campo}
+              />
             </Campo>
           )}
           {motivo?.codigo === "ENGRASE" && (
             <div className="grid gap-3 rounded-lg border border-ok/40 bg-ok-soft p-3 sm:col-span-2 sm:grid-cols-2">
               <p className="text-xs text-muted sm:col-span-2">
-                Se registra también en el Control diario de engrase (fecha y horómetro de la parada, engrasó el
-                responsable). Si ya se registró, no se crea otro.
+                Se registra también en el Control diario de engrase (fecha y
+                horómetro de la parada, engrasó el responsable). Si ya se
+                registró, no se crea otro.
               </p>
-              <Campo id="engraseGrasaId" label="Tipo de grasa" error={e["engrase.tipoGrasaId"] ?? e.engrase}>
-                <select id="engraseGrasaId" name="engraseGrasaId" defaultValue={v.engraseGrasaId ?? ""} className={campo}>
+              <Campo
+                id="engraseGrasaId"
+                label="Tipo de grasa"
+                error={e["engrase.tipoGrasaId"] ?? e.engrase}
+              >
+                <select
+                  id="engraseGrasaId"
+                  name="engraseGrasaId"
+                  required
+                  defaultValue={v.engraseGrasaId ?? ""}
+                  className={campo}
+                >
                   <option value="">Elige…</option>
                   {opciones.tiposGrasa.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -445,12 +631,28 @@ function FormF40({
                 <input type="checkbox" name="engraseCompleto" defaultChecked />
                 Se engrasaron todos los puntos
               </label>
-              <Campo id="engraseObs" label="Observación del engrase" opcional ancho ayuda="Obligatoria si faltó algún punto.">
-                <input id="engraseObs" name="engraseObs" maxLength={300} className={campo} />
+              <Campo
+                id="engraseObs"
+                label="Observación del engrase"
+                opcional
+                ancho
+                ayuda="Obligatoria si faltó algún punto."
+              >
+                <input
+                  id="engraseObs"
+                  name="engraseObs"
+                  maxLength={300}
+                  className={campo}
+                />
               </Campo>
             </div>
           )}
-          <Campo id="sistemas" label="9. Sistema (puedes marcar varios)" error={e.sistemas} ancho>
+          <Campo
+            id="sistemas"
+            label="9. Sistema (puedes marcar varios)"
+            error={e.sistemas}
+            ancho
+          >
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-1 sm:grid-cols-3">
               {opciones.sistemas.map((s) => (
                 <label key={s.id} className="flex items-center gap-1.5 text-sm">
@@ -465,8 +667,20 @@ function FormF40({
               ))}
             </div>
           </Campo>
-          <Campo id="sistemaOtro" label="Otro sistema / componente" opcional ancho error={e.sistemaOtro}>
-            <input id="sistemaOtro" name="sistemaOtro" maxLength={120} defaultValue={v.sistemaOtro} className={campo} />
+          <Campo
+            id="sistemaOtro"
+            label="Otro sistema / componente"
+            opcional
+            ancho
+            error={e.sistemaOtro}
+          >
+            <input
+              id="sistemaOtro"
+              name="sistemaOtro"
+              maxLength={120}
+              defaultValue={v.sistemaOtro}
+              className={campo}
+            />
           </Campo>
         </Seccion>
 
@@ -488,6 +702,7 @@ function FormF40({
             <input
               id="horasReales"
               name="horasReales"
+              required
               inputMode="decimal"
               value={horasMostradas}
               onChange={(ev) => {
@@ -498,69 +713,78 @@ function FormF40({
             />
           </Campo>
           <Campo id="turno" label="Turno">
-            <select id="turno" name="turno" defaultValue={v.turno} className={campo}>
+            <select
+              id="turno"
+              name="turno"
+              defaultValue={v.turno}
+              className={campo}
+            >
               <option value="DIA">Día</option>
               <option value="NOCHE">Noche</option>
             </select>
           </Campo>
-          <Campo id="lugarId" label="11. Lugar de intervención" error={e.lugarId}>
-            <select
-              id="lugarId"
-              name="lugarId"
-              value={lugarId}
-              onChange={(ev) => setLugarId(ev.currentTarget.value)}
+          <Campo id="lugar" label="11. Lugar de intervención" error={e.lugar}>
+            <input
+              id="lugar"
+              name="lugar"
+              required
+              maxLength={120}
+              defaultValue={v.lugar}
               className={campo}
-            >
-              <option value="">Elige…</option>
-              {opciones.lugares.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.nombre}
-                </option>
-              ))}
-            </select>
+            />
           </Campo>
-          <Campo id="frenteId" label="14. Proyecto / frente de trabajo" error={e.frenteId}>
-            <select
-              id="frenteId"
-              name="frenteId"
-              value={frenteId}
-              onChange={(ev) => setFrenteId(ev.currentTarget.value)}
+          <Campo
+            id="areaParada"
+            label="12. Responsable de la parada"
+            error={e.areaParada}
+          >
+            <input
+              id="areaParada"
+              name="areaParada"
+              required
+              maxLength={120}
+              defaultValue={v.areaParada}
               className={campo}
-            >
-              <option value="">Elige…</option>
-              {opciones.frentes.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.nombre}
-                </option>
-              ))}
-            </select>
+            />
           </Campo>
-          <Campo id="areaParadaId" label="12. Responsable de la parada" error={e.areaParadaId}>
-            <select id="areaParadaId" name="areaParadaId" defaultValue={v.areaParadaId} className={campo}>
-              <option value="">Elige…</option>
-              {area("PARADA").map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nombre}
-                </option>
-              ))}
-            </select>
+          <Campo
+            id="areaDemora"
+            label="13. Responsable de la demora"
+            error={e.areaDemora}
+          >
+            <input
+              id="areaDemora"
+              name="areaDemora"
+              required
+              maxLength={120}
+              defaultValue={v.areaDemora}
+              className={campo}
+            />
           </Campo>
-          <Campo id="areaDemoraId" label="13. Responsable de la demora" error={e.areaDemoraId}>
-            <select id="areaDemoraId" name="areaDemoraId" defaultValue={v.areaDemoraId} className={campo}>
-              <option value="">Elige…</option>
-              {area("DEMORA").map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nombre}
-                </option>
-              ))}
-            </select>
+          <Campo
+            id="frente"
+            label="14. Proyecto / frente de trabajo"
+            error={e.frente}
+          >
+            <input
+              id="frente"
+              name="frente"
+              required
+              maxLength={120}
+              defaultValue={v.frente}
+              className={campo}
+            />
           </Campo>
         </Seccion>
 
-        <Seccion n="15–16" completa titulo={`Trabajos realizados y observaciones (hasta ${MAX_TAREAS} tareas)`}>
+        <Seccion
+          n="15–16"
+          completa
+          titulo={`Tareas realizadas y observaciones (hasta ${MAX_TAREAS} tareas)`}
+        >
           <div className="flex flex-col gap-2 sm:col-span-2">
             {tareas.map((t, i) => (
-              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_10rem_5rem_auto]">
+              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_auto]">
                 <input
                   name="tareaDescripcion"
                   aria-label={`Tarea ${i + 1}`}
@@ -568,22 +792,6 @@ function FormF40({
                   maxLength={500}
                   defaultValue={t.descripcion}
                   className={campo}
-                />
-                <input
-                  name="tareaTecnico"
-                  aria-label={`Técnico de la tarea ${i + 1}`}
-                  placeholder="Técnico"
-                  maxLength={120}
-                  defaultValue={t.tecnico}
-                  className={campo}
-                />
-                <input
-                  name="tareaHh"
-                  aria-label={`HH de la tarea ${i + 1}`}
-                  placeholder="HH"
-                  inputMode="decimal"
-                  defaultValue={t.hh}
-                  className={`${campo} tabular-nums`}
                 />
                 <button
                   type="button"
@@ -599,14 +807,20 @@ function FormF40({
             {tareas.length < MAX_TAREAS && (
               <button
                 type="button"
-                onClick={() => setTareas((x) => [...x, { descripcion: "", tecnico: "", hh: "" }])}
+                onClick={() => setTareas((x) => [...x, { descripcion: "" }])}
                 className={`${boton.secundario} self-start`}
               >
                 + Agregar fila
               </button>
             )}
           </div>
-          <Campo id="observaciones" label="16. Observaciones generales" opcional ancho error={e.observaciones}>
+          <Campo
+            id="observaciones"
+            label="16. Observaciones generales"
+            opcional
+            ancho
+            error={e.observaciones}
+          >
             <textarea
               id="observaciones"
               name="observaciones"
@@ -624,21 +838,65 @@ function FormF40({
             error={e.hallazgo}
             ayuda="Algo que hay que corregir después: luego puedes pasarlo a backlog."
           >
-            <textarea id="hallazgo" name="hallazgo" rows={2} maxLength={1000} defaultValue={v.hallazgo} className={campo} />
+            <textarea
+              id="hallazgo"
+              name="hallazgo"
+              rows={2}
+              maxLength={1000}
+              defaultValue={v.hallazgo}
+              className={campo}
+            />
           </Campo>
         </Seccion>
 
-        <Seccion n="17" completa titulo={`Materiales y/o repuestos (hasta ${MAX_MATERIALES})`}>
+        <Seccion
+          n="17"
+          completa
+          titulo={`Materiales y/o repuestos (hasta ${MAX_MATERIALES})`}
+        >
           <div className="flex flex-col gap-2 sm:col-span-2">
             {materiales.map((x, i) => (
-              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem_1fr_auto]">
-                <input name="material" aria-label={`Material ${i + 1}`} placeholder="Material / repuesto" maxLength={200} defaultValue={x.material} className={campo} />
-                <input name="materialCantidad" aria-label={`Cantidad ${i + 1}`} placeholder="Cant." inputMode="decimal" defaultValue={x.cantidad} className={`${campo} tabular-nums`} />
-                <input name="materialUnidad" aria-label={`Unidad ${i + 1}`} placeholder="Und" maxLength={20} defaultValue={x.unidad} className={campo} />
-                <input name="materialObs" aria-label={`Observación ${i + 1}`} placeholder="Observaciones" maxLength={200} defaultValue={x.observacion} className={campo} />
+              <div
+                key={i}
+                className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem_1fr_auto]"
+              >
+                <input
+                  name="material"
+                  aria-label={`Material ${i + 1}`}
+                  placeholder="Material / repuesto"
+                  maxLength={200}
+                  defaultValue={x.material}
+                  className={campo}
+                />
+                <input
+                  name="materialCantidad"
+                  aria-label={`Cantidad ${i + 1}`}
+                  placeholder="Cant."
+                  inputMode="decimal"
+                  defaultValue={x.cantidad}
+                  className={`${campo} tabular-nums`}
+                />
+                <input
+                  name="materialUnidad"
+                  aria-label={`Unidad ${i + 1}`}
+                  placeholder="Und"
+                  maxLength={20}
+                  defaultValue={x.unidad}
+                  className={campo}
+                />
+                <input
+                  name="materialObs"
+                  aria-label={`Observación ${i + 1}`}
+                  placeholder="Observaciones"
+                  maxLength={200}
+                  defaultValue={x.observacion}
+                  className={campo}
+                />
                 <button
                   type="button"
-                  onClick={() => setMateriales((m) => m.filter((_, k) => k !== i))}
+                  onClick={() =>
+                    setMateriales((m) => m.filter((_, k) => k !== i))
+                  }
                   className={boton.fantasma}
                 >
                   Quitar
@@ -650,7 +908,10 @@ function FormF40({
               <button
                 type="button"
                 onClick={() =>
-                  setMateriales((m) => [...m, { material: "", cantidad: "", unidad: "", observacion: "" }])
+                  setMateriales((m) => [
+                    ...m,
+                    { material: "", cantidad: "", unidad: "", observacion: "" },
+                  ])
                 }
                 className={`${boton.secundario} self-start`}
               >
@@ -662,16 +923,57 @@ function FormF40({
 
         {modo === "ot" && (
           <Seccion n="20" completa titulo="Análisis de falla y cierre de la OT">
-            <Campo id="sintoma" label="Síntoma / falla reportada" ancho error={e.sintoma} ayuda="Obligatorio en MCI y MCP.">
-              <textarea id="sintoma" name="sintoma" rows={2} maxLength={2000} defaultValue={v.sintoma} className={campo} />
+            <Campo
+              id="sintoma"
+              label="Síntoma / falla reportada"
+              ancho
+              error={e.sintoma}
+              ayuda="Obligatorio en MCI y MCP."
+            >
+              <textarea
+                id="sintoma"
+                name="sintoma"
+                rows={2}
+                maxLength={2000}
+                defaultValue={v.sintoma}
+                className={campo}
+              />
             </Campo>
-            <Campo id="componente" label="Componente" opcional error={e.componente}>
-              <input id="componente" name="componente" maxLength={120} defaultValue={v.componente} className={campo} />
+            <Campo
+              id="componente"
+              label="Componente"
+              opcional
+              error={e.componente}
+            >
+              <input
+                id="componente"
+                name="componente"
+                maxLength={120}
+                defaultValue={v.componente}
+                className={campo}
+              />
             </Campo>
-            <Campo id="modoFalla" label="Modo de falla" opcional error={e.modoFalla}>
-              <input id="modoFalla" name="modoFalla" maxLength={200} defaultValue={v.modoFalla} className={campo} />
+            <Campo
+              id="modoFalla"
+              label="Modo de falla"
+              opcional
+              error={e.modoFalla}
+            >
+              <input
+                id="modoFalla"
+                name="modoFalla"
+                maxLength={200}
+                defaultValue={v.modoFalla}
+                className={campo}
+              />
             </Campo>
-            <Campo id="causas" label="Causa raíz (marca una o varias)" ancho error={e.causas} ayuda="Obligatoria en MCI y MCP.">
+            <Campo
+              id="causas"
+              label="Causa raíz (marca una o varias)"
+              ancho
+              error={e.causas}
+              ayuda="Obligatoria en MCI y MCP."
+            >
               <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-1 sm:grid-cols-4">
                 {CAUSAS_RAIZ.map((c) => (
                   <label key={c} className="flex items-center gap-1.5 text-sm">
@@ -681,11 +983,31 @@ function FormF40({
                 ))}
               </div>
             </Campo>
-            <Campo id="causaOtra" label="Otra causa" opcional error={e.causaOtra}>
-              <input id="causaOtra" name="causaOtra" maxLength={60} defaultValue={v.causaOtra} className={campo} />
+            <Campo
+              id="causaOtra"
+              label="Otra causa"
+              opcional
+              error={e.causaOtra}
+            >
+              <input
+                id="causaOtra"
+                name="causaOtra"
+                maxLength={60}
+                defaultValue={v.causaOtra}
+                className={campo}
+              />
             </Campo>
-            <Campo id="estadoFinal" label="Estado final del equipo" error={e.estadoFinal}>
-              <select id="estadoFinal" name="estadoFinal" defaultValue={v.estadoFinal ?? "OPERATIVO"} className={campo}>
+            <Campo
+              id="estadoFinal"
+              label="Estado final del equipo"
+              error={e.estadoFinal}
+            >
+              <select
+                id="estadoFinal"
+                name="estadoFinal"
+                defaultValue={v.estadoFinal ?? "OPERATIVO"}
+                className={campo}
+              >
                 {Object.entries(ESTADOS_FINALES).map(([k, t]) => (
                   <option key={k} value={k}>
                     {t}
@@ -693,28 +1015,82 @@ function FormF40({
                 ))}
               </select>
             </Campo>
-            <Campo id="accion" label="Acción para evitar recurrencia" opcional ancho error={e.accion}>
-              <textarea id="accion" name="accion" rows={2} maxLength={1000} defaultValue={v.accion} className={campo} />
+            <Campo
+              id="accion"
+              label="Acción para evitar recurrencia"
+              opcional
+              ancho
+              error={e.accion}
+            >
+              <textarea
+                id="accion"
+                name="accion"
+                rows={2}
+                maxLength={1000}
+                defaultValue={v.accion}
+                className={campo}
+              />
             </Campo>
-            <Campo id="proxHorometro" label="Próximo mantenimiento (horómetro)" opcional error={e.proxHorometro}>
-              <input id="proxHorometro" name="proxHorometro" inputMode="decimal" defaultValue={v.proxHorometro} className={`${campo} tabular-nums`} />
+            <Campo
+              id="proxHorometro"
+              label="Próximo mantenimiento (horómetro)"
+              opcional
+              error={e.proxHorometro}
+            >
+              <input
+                id="proxHorometro"
+                name="proxHorometro"
+                inputMode="decimal"
+                defaultValue={v.proxHorometro}
+                className={`${campo} tabular-nums`}
+              />
             </Campo>
-            <Campo id="proxTipo" label="Próximo mantenimiento (tipo)" opcional error={e.proxTipo}>
-              <input id="proxTipo" name="proxTipo" maxLength={40} placeholder="PM2" defaultValue={v.proxTipo} className={campo} />
+            <Campo
+              id="proxTipo"
+              label="Próximo mantenimiento (tipo)"
+              opcional
+              error={e.proxTipo}
+            >
+              <input
+                id="proxTipo"
+                name="proxTipo"
+                maxLength={40}
+                placeholder="PM2"
+                defaultValue={v.proxTipo}
+                className={campo}
+              />
             </Campo>
             <div className="flex flex-col gap-2 sm:col-span-2">
               <span className="text-[13px] font-semibold">Pendientes</span>
               {pendientes.map((x, i) => (
                 <div key={i} className="flex gap-2">
-                  <input name="pendiente" aria-label={`Pendiente ${i + 1}`} maxLength={500} defaultValue={x} className={campo} />
-                  <button type="button" onClick={() => setPendientes((l) => l.filter((_, k) => k !== i))} className={boton.fantasma}>
+                  <input
+                    name="pendiente"
+                    aria-label={`Pendiente ${i + 1}`}
+                    maxLength={500}
+                    defaultValue={x}
+                    className={campo}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendientes((l) => l.filter((_, k) => k !== i))
+                    }
+                    className={boton.fantasma}
+                  >
                     Quitar
                   </button>
                 </div>
               ))}
-              {e.pendientes && <p className="text-sm text-bad">{e.pendientes}</p>}
+              {e.pendientes && (
+                <p className="text-sm text-bad">{e.pendientes}</p>
+              )}
               {pendientes.length < 10 && (
-                <button type="button" onClick={() => setPendientes((l) => [...l, ""])} className={`${boton.secundario} self-start`}>
+                <button
+                  type="button"
+                  onClick={() => setPendientes((l) => [...l, ""])}
+                  className={`${boton.secundario} self-start`}
+                >
                   + Agregar pendiente
                 </button>
               )}
@@ -730,17 +1106,32 @@ function FormF40({
           {nueva ? (
             tecnico ? (
               <>
-                <input type="hidden" name="responsableId" value={yo.personaId ?? ""} />
-                <p className="text-sm text-muted sm:col-span-2">Elaborado por: tú (técnico responsable).</p>
+                <input
+                  type="hidden"
+                  name="responsableId"
+                  value={yo.personaId ?? ""}
+                />
+                <p className="text-sm text-muted sm:col-span-2">
+                  Elaborado por: tú (técnico responsable).
+                </p>
               </>
             ) : (
               <>
-                <Campo id="responsableId" label="Elaborado por (responsable)" error={externo ? undefined : e.responsableExterno}>
+                <Campo
+                  id="responsableId"
+                  label="Elaborado por (responsable)"
+                  error={externo ? undefined : e.responsableExterno}
+                >
                   <select
                     id="responsableId"
                     name={externo ? undefined : "responsableId"}
-                    defaultValue={v.responsableExterno ? EXTERNO : v.responsableId}
-                    onChange={(ev) => setExterno(ev.currentTarget.value === EXTERNO)}
+                    required
+                    defaultValue={
+                      v.responsableExterno ? EXTERNO : v.responsableId
+                    }
+                    onChange={(ev) =>
+                      setExterno(ev.currentTarget.value === EXTERNO)
+                    }
                     className={campo}
                   >
                     <option value="">Elige…</option>
@@ -749,37 +1140,66 @@ function FormF40({
                         {x.nombre}
                       </option>
                     ))}
-                    <option value={EXTERNO}>Externo (taller, proveedor)…</option>
+                    <option value={EXTERNO}>
+                      Externo (taller, proveedor)…
+                    </option>
                   </select>
                 </Campo>
                 {externo && (
-                  <Campo id="responsableExterno" label="Nombre del externo" error={e.responsableExterno}>
-                    <input id="responsableExterno" name="responsableExterno" maxLength={120} defaultValue={v.responsableExterno} className={campo} />
+                  <Campo
+                    id="responsableExterno"
+                    label="Nombre del externo"
+                    error={e.responsableExterno}
+                  >
+                    <input
+                      id="responsableExterno"
+                      name="responsableExterno"
+                      required
+                      maxLength={120}
+                      defaultValue={v.responsableExterno}
+                      className={campo}
+                    />
                   </Campo>
                 )}
               </>
             )
           ) : (
-            <p className="text-sm text-muted sm:col-span-2">Elaborado por: {p?.responsable}.</p>
+            <p className="text-sm text-muted sm:col-span-2">
+              Elaborado por: {p?.responsable}.
+            </p>
           )}
           <Campo
             id="supervisorId"
             label="V°B° · Supervisor que valida"
-            error={e.supervisorId}
+            error={
+              supervisorSinFirma
+                ? `${supervisor.nombre} no tiene su firma cargada (menú de su nombre → Mi firma). Pídele que la suba o elige otro supervisor.`
+                : e.supervisorId
+            }
             ayuda="Su firma se carga cuando da el V°B°."
           >
-            <select id="supervisorId" name="supervisorId" defaultValue={v.supervisorId} className={campo}>
+            <select
+              id="supervisorId"
+              name="supervisorId"
+              required
+              value={supervisorId}
+              onChange={(ev) => setSupervisorId(ev.currentTarget.value)}
+              aria-invalid={supervisorSinFirma || undefined}
+              className={campo}
+            >
               <option value="">Elige…</option>
               {opciones.supervisores.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.nombre}
                   {x.cargo ? ` · ${x.cargo}` : ""}
+                  {x.tieneFirma ? "" : " (sin firma)"}
                 </option>
               ))}
             </select>
           </Campo>
           <p className="text-xs text-muted sm:col-span-2">
-            La firma del responsable sale de su perfil (menú de su nombre → Mi firma). Sin firma no se guarda.
+            La firma del responsable sale de su perfil (menú de su nombre → Mi
+            firma). Sin firma no se guarda.
           </p>
         </Seccion>
 
@@ -787,34 +1207,35 @@ function FormF40({
           {editando && p.fotos.length > 0 && (
             <div className="flex flex-wrap gap-3 sm:col-span-2">
               {p.fotos.map((f, i) => (
-                <label key={f.id} className="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" name="quitarFotos" value={f.id} />
-                  Quitar foto {i + 1} ({ETAPA[f.etapa]})
+                <label key={f.id} className="flex flex-col gap-1 text-sm">
+                  {f.url && (
+                    // eslint-disable-next-line @next/next/no-img-element -- URL firmada de vida corta
+                    <img
+                      src={f.url}
+                      alt={`Foto ${i + 1} (${ETAPA[f.etapa]})`}
+                      className="size-24 rounded-lg border border-border object-cover"
+                    />
+                  )}
+                  <span className="flex items-center gap-1.5">
+                    <input type="checkbox" name="quitarFotos" value={f.id} />
+                    Quitar foto {i + 1} ({ETAPA[f.etapa]})
+                  </span>
                 </label>
               ))}
             </div>
           )}
-          {Array.from({ length: Math.min(ranuras, Math.max(restantesFotos, 0)) }, (_, i) => (
-            <div key={i} className="grid gap-2 sm:col-span-2 sm:grid-cols-[1fr_8rem_1fr]">
-              <input
-                name="fotos"
-                type="file"
-                aria-label={`Foto ${i + 1}`}
-                accept="image/jpeg,image/png,image/webp"
-                className={`${campo} file:mr-3 file:rounded-lg file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm`}
-              />
-              <select name="fotoEtapa" aria-label={`Etapa de la foto ${i + 1}`} defaultValue="DESPUES" className={campo}>
-                {ETAPAS_FOTO.map((x) => (
-                  <option key={x} value={x}>
-                    {ETAPA[x]}
-                  </option>
-                ))}
-              </select>
-              <input name="fotoDescripcion" aria-label={`Descripción de la foto ${i + 1}`} placeholder="Descripción" maxLength={200} className={campo} />
-            </div>
-          ))}
+          {Array.from(
+            { length: Math.min(ranuras, Math.max(restantesFotos, 0)) },
+            (_, i) => (
+              <RanuraFoto key={i} i={i} />
+            ),
+          )}
           {ranuras < restantesFotos && (
-            <button type="button" onClick={() => setRanuras((n) => n + 1)} className={`${boton.secundario} self-start`}>
+            <button
+              type="button"
+              onClick={() => setRanuras((n) => n + 1)}
+              className={`${boton.secundario} self-start`}
+            >
               + Otra foto
             </button>
           )}
@@ -824,72 +1245,215 @@ function FormF40({
           <label className="flex items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2.5 text-sm lg:col-span-2">
             <input type="checkbox" name="confirmarCruce" className="mt-0.5" />
             <span>
-              <strong className="font-semibold">Confirmo el cruce:</strong> el equipo tuvo dos intervenciones a la vez.
+              <strong className="font-semibold">Confirmo el cruce:</strong> el
+              equipo tuvo dos intervenciones a la vez.
             </span>
           </label>
         )}
       </div>
-      <PieFormulario estado={estado} pendiente={pendiente} texto="Guardar" onCerrar={onCerrar} />
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
+        {(previa.error ?? estado.error) && (
+          <p className="mr-auto text-sm text-bad" aria-live="polite">
+            {previa.error ?? estado.error}
+          </p>
+        )}
+        <button type="button" onClick={onCerrar} className={boton.secundario}>
+          Cancelar
+        </button>
+        <button
+          type="button"
+          onClick={previsualizar}
+          disabled={
+            !completo || supervisorSinFirma || pendiente || previa.generando
+          }
+          title={
+            completo
+              ? undefined
+              : "Llena todos los campos obligatorios para ver el PDF."
+          }
+          className={boton.secundario}
+        >
+          {previa.generando ? "Generando…" : "Previsualizar PDF"}
+        </button>
+        <button type="submit" disabled={pendiente} className={boton.primario}>
+          {pendiente ? "Guardando…" : "Guardar"}
+        </button>
+      </div>
     </form>
   );
 }
 
-export function ModalVb({ intervencion: p }: { intervencion: IntervencionDetalle }) {
+// Una foto nueva con su miniatura, etapa y descripción.
+function RanuraFoto({ i }: { i: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
+  return (
+    <div className="grid items-center gap-2 sm:col-span-2 sm:grid-cols-[5rem_1fr_8rem_1fr]">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:)
+        <img
+          src={url}
+          alt={`Vista previa de la foto ${i + 1}`}
+          className="size-20 rounded-lg border border-border object-cover"
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="grid size-20 place-items-center rounded-lg border border-dashed border-border bg-surface-2 text-xs text-muted"
+        >
+          Sin foto
+        </span>
+      )}
+      <input
+        name="fotos"
+        type="file"
+        aria-label={`Foto ${i + 1}`}
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(ev) => {
+          const f = ev.currentTarget.files?.[0];
+          setUrl(f ? URL.createObjectURL(f) : null);
+        }}
+        className={`${campo} file:mr-3 file:rounded-lg file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm`}
+      />
+      <select
+        name="fotoEtapa"
+        aria-label={`Etapa de la foto ${i + 1}`}
+        defaultValue="DESPUES"
+        className={campo}
+      >
+        {ETAPAS_FOTO.map((x) => (
+          <option key={x} value={x}>
+            {ETAPA[x]}
+          </option>
+        ))}
+      </select>
+      <input
+        name="fotoDescripcion"
+        aria-label={`Descripción de la foto ${i + 1}`}
+        placeholder="Descripción"
+        maxLength={200}
+        className={campo}
+      />
+    </div>
+  );
+}
+
+type ParaVb = Pick<IntervencionDetalle, "id" | "codigo" | "equipo">;
+
+// El supervisor da el V°B° (se carga su firma) u observa el reporte con una nota (vuelve al técnico).
+export function ModalVb({
+  intervencion: p,
+  modo,
+}: {
+  intervencion: ParaVb;
+  modo: "aprobar" | "observar";
+}) {
   const m = useModal();
   return (
     <>
-      <button type="button" onClick={m.abrir} className={boton.primario}>
-        Dar V°B°
+      <button
+        type="button"
+        onClick={m.abrir}
+        className={modo === "aprobar" ? boton.primario : boton.peligro}
+      >
+        {modo === "aprobar" ? "Dar V°B°" : "Observar"}
       </button>
-      <Modal abierto={m.abierto} onCerrar={m.cerrar} titulo="V°B° Jefe / Supervisor" descripcion={`${p.codigo} · ${p.equipo}`}>
-        <FormVb key={m.vez} intervencion={p} onCerrar={m.cerrar} />
+      <Modal
+        abierto={m.abierto}
+        onCerrar={m.cerrar}
+        titulo={
+          modo === "aprobar" ? "V°B° Jefe / Supervisor" : "Observar el reporte"
+        }
+        descripcion={`${p.codigo} · ${p.equipo}`}
+      >
+        <FormVb key={m.vez} intervencion={p} modo={modo} onCerrar={m.cerrar} />
       </Modal>
     </>
   );
 }
 
-function FormVb({ intervencion: p, onCerrar }: { intervencion: IntervencionDetalle; onCerrar: () => void }) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(vbAction, onCerrar);
+function FormVb({
+  intervencion: p,
+  modo,
+  onCerrar,
+}: {
+  intervencion: ParaVb;
+  modo: "aprobar" | "observar";
+  onCerrar: () => void;
+}) {
+  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
+    vbAction,
+    onCerrar,
+    true,
+  );
   const e = estado.errores ?? {};
+  const observar = modo === "observar";
   return (
     <form action={enviar} noValidate>
       <Clave />
       <input type="hidden" name="intervencionId" value={p.id} />
+      <input type="hidden" name="aprobar" value={observar ? "no" : "si"} />
       <div className="grid gap-4 p-6">
         <p className="text-sm text-muted">
-          Revisa el reporte y el PDF antes de validar. Al dar el V°B° se carga tu firma del perfil.
+          {observar
+            ? "Escribe qué debe corregir. El reporte vuelve al técnico como observado; cuando lo corrija, regresa a tu V°B°."
+            : "Revisa el reporte y el PDF antes de validar. Al dar el V°B° se carga tu firma del perfil."}
         </p>
-        <a href={`/api/intervenciones/${p.id}/pdf`} target="_blank" rel="noreferrer" className={`${boton.secundario} self-start`}>
+        <a
+          href={`/api/intervenciones/${p.id}/pdf`}
+          target="_blank"
+          rel="noreferrer"
+          className={`${boton.secundario} self-start`}
+        >
           Ver PDF del formato
         </a>
-        <Campo id="nota" label="Observaciones" error={e.nota} ayuda="Obligatorias si lo observas: qué debe corregir.">
-          <textarea id="nota" name="nota" rows={3} maxLength={1000} defaultValue={estado.valores?.nota} className={campo} />
+        <Campo
+          id="nota"
+          label={observar ? "Observación" : "Comentario"}
+          opcional={!observar}
+          error={e.nota}
+          ayuda={
+            observar ? "Qué debe corregir (mínimo 5 caracteres)." : undefined
+          }
+        >
+          <textarea
+            id="nota"
+            name="nota"
+            rows={3}
+            maxLength={1000}
+            defaultValue={estado.valores?.nota}
+            className={campo}
+          />
         </Campo>
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-        {estado.error && <p className="mr-auto text-sm text-bad" aria-live="polite">{estado.error}</p>}
-        <button type="button" onClick={onCerrar} className={boton.secundario}>
-          Cancelar
-        </button>
-        <button type="submit" name="aprobar" value="no" disabled={pendiente} className={boton.peligro}>
-          Observar
-        </button>
-        <button type="submit" name="aprobar" value="si" disabled={pendiente} className={boton.primario}>
-          {pendiente ? "Guardando…" : "Dar V°B°"}
-        </button>
-      </div>
+      <PieFormulario
+        estado={estado}
+        pendiente={pendiente}
+        texto={observar ? "Enviar observación" : "Dar V°B°"}
+        peligro={observar}
+        onCerrar={onCerrar}
+      />
     </form>
   );
 }
 
-export function ModalEliminar({ intervencion: p }: { intervencion: IntervencionDetalle }) {
+export function ModalEliminar({
+  intervencion: p,
+}: {
+  intervencion: IntervencionDetalle;
+}) {
   const m = useModal();
   return (
     <>
       <button type="button" onClick={m.abrir} className={boton.fantasma}>
         Eliminar
       </button>
-      <Modal abierto={m.abierto} onCerrar={m.cerrar} titulo="¿Eliminar esta intervención?" descripcion={`${p.codigo} · ${p.equipo}. Queda registrado en la auditoría.`}>
+      <Modal
+        abierto={m.abierto}
+        onCerrar={m.cerrar}
+        titulo="¿Eliminar esta intervención?"
+        descripcion={`${p.codigo} · ${p.equipo}. Queda registrado en la auditoría.`}
+      >
         <FormEliminar key={m.vez} id={p.id} onCerrar={m.cerrar} />
       </Modal>
     </>
@@ -897,11 +1461,20 @@ export function ModalEliminar({ intervencion: p }: { intervencion: IntervencionD
 }
 
 function FormEliminar({ id, onCerrar }: { id: string; onCerrar: () => void }) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(eliminarAction, onCerrar);
+  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
+    eliminarAction,
+    onCerrar,
+  );
   return (
     <form action={enviar}>
       <input type="hidden" name="intervencionId" value={id} />
-      <PieFormulario estado={estado} pendiente={pendiente} texto="Eliminar" peligro onCerrar={onCerrar} />
+      <PieFormulario
+        estado={estado}
+        pendiente={pendiente}
+        texto="Eliminar"
+        peligro
+        onCerrar={onCerrar}
+      />
     </form>
   );
 }

@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { avisar } from "./avisos";
 import { boton } from "./estilos";
 
-type Estado = { error?: string; exito?: string };
+type Estado = { error?: string; exito?: string; ir?: string; aviso?: boolean };
 
 export function useModal() {
   const [abierto, setAbierto] = useState(false);
@@ -21,13 +23,22 @@ export function useModal() {
 }
 
 // Server action que cierra el modal cuando sale bien.
+// `refrescar`: la acción no llama a refresh() en el servidor (eso hace esperar al modal hasta que se
+// vuelve a armar toda la página); el modal se cierra al guardar y la página se actualiza por detrás.
 export function useAccionModal<E extends Estado>(
   accion: (previo: E, fd: FormData) => Promise<E>,
   onListo: () => void,
+  refrescar = false,
 ) {
+  const router = useRouter();
   return useActionState<E, FormData>(async (previo, fd) => {
     const r = await accion(previo, fd);
-    if (r.exito) onListo();
+    if (r.exito) {
+      onListo();
+      if (r.aviso) avisar(r.exito);
+      if (r.ir) router.push(r.ir);
+      else if (refrescar) router.refresh();
+    }
     return r;
   }, {} as Awaited<E>);
 }

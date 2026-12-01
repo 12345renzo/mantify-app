@@ -3236,6 +3236,10 @@ export type Database = {
         Args: { p_clave: string; p_confirmar_cruce: boolean; p_datos: Json; p_fotos: string[] };
         Returns: string;
       };
+      registrar_intervencion_codigo: {
+        Args: { p_clave: string; p_confirmar_cruce: boolean; p_datos: Json; p_fotos: string[] };
+        Returns: { id: string; codigo: string }[];
+      };
       editar_intervencion: {
         Args: {
           p_clave: string;
@@ -3255,7 +3259,7 @@ export type Database = {
       eliminar_intervencion: { Args: { p_intervencion: string }; Returns: undefined };
       supervisores_para_intervenciones: {
         Args: never;
-        Returns: { cargo: string | null; id: string; nombre: string }[];
+        Returns: { cargo: string | null; id: string; nombre: string; tiene_firma: boolean }[];
       };
       equipos_para_intervenciones: {
         Args: never;

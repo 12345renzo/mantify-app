@@ -3,8 +3,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { claveDe } from "./claves";
 import { crearXlsx } from "../../src/shared/exportar/xlsx";
 
-// Registro de intervenciones en la empresa de prueba: el técnico inicia una parada y la cierra con el F-40 →
-// el PDF del día y el Excel del mes la traen → el planificador importa un Excel dos veces sin duplicar → ranking.
+// Registro de intervenciones en la empresa de prueba: el técnico registra una intervención con el F-40 →
+// el PDF del día y el Excel del mes la traen → el planificador importa un Excel dos veces sin duplicar → pestañas.
 // El cruce y el backlog desde el hallazgo los prueba tests/integration/intervenciones.sql.
 const PLAN = process.env.E2E_PLAN ?? "e2e.plan@prueba.pe";
 const TEC = process.env.E2E_TEC ?? "e2e.tec@prueba.pe";
@@ -43,11 +43,13 @@ async function elegir(select: Locator, texto: string) {
 
 // Corridas anteriores dejan intervenciones del mismo equipo: si avisa de cruce, se confirma.
 async function confirmarCruce(dlg: Locator, boton: string) {
-  try {
-    await dlg.locator('input[name="confirmarCruce"]').waitFor({ state: "visible", timeout: 8_000 });
-  } catch {
-    return;
-  }
+  // Lo que llegue primero: el aviso de cruce o el modal cerrado (guardado; el aviso de éxito dura 5 s).
+  const cruce = dlg.locator('input[name="confirmarCruce"]');
+  const hubo = await Promise.race([
+    cruce.waitFor({ state: "visible", timeout: 20_000 }).then(() => true),
+    dlg.waitFor({ state: "hidden", timeout: 20_000 }).then(() => false),
+  ]);
+  if (!hubo) return;
   await dlg.locator('input[name="confirmarCruce"]').check();
   await dlg.getByRole("button", { name: boton }).click();
 }
@@ -66,7 +68,19 @@ async function motivo(page: Page, codigo: string, nombre: string) {
   await expect(dlg).toBeHidden();
 }
 
-test("iniciar parada → cerrar con F-40 → PDF del día y Excel → importar sin duplicar → ranking", async ({
+// Registrar ya no abre el detalle: cierra el modal y avisa con el código; el detalle se abre desde la lista.
+async function abrirCreada(page: Page) {
+  const aviso = page.getByText(/^Intervención [A-Z]+-\d+ creada correctamente\.$/);
+  await expect(aviso).toBeVisible({ timeout: 15_000 });
+  const codigo = (await aviso.textContent())!.match(/[A-Z]+-\d+/)![0];
+  await page.goto(`/intervenciones?modo=todas&q=${codigo}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: codigo, exact: true }).first().click();
+  await page.waitForURL(/\/intervenciones\/[0-9a-f-]{36}$/);
+  return codigo;
+}
+
+test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → pestañas", async ({
   page,
   request,
 }) => {
@@ -77,38 +91,32 @@ test("iniciar parada → cerrar con F-40 → PDF del día y Excel → importar s
   await motivo(page, "MCI", "Correctivo inmediato E2E");
   await motivo(page, "PM1", "Preventivo 1 E2E");
 
-  // 1. Técnico inicia una parada MCI: queda en "Paradas abiertas".
+  // 1. Técnico registra una intervención MCI con el F-40 (ya no hay «Iniciar parada»).
   await entrar(page, TEC);
   await ir(page, "/intervenciones");
-  await page.getByRole("button", { name: "Iniciar parada" }).click();
-  let dlg = page.getByRole("dialog", { name: "Iniciar parada" });
-  await elegir(dlg.getByLabel("Equipo"), EQUIPO);
-  await elegir(dlg.getByLabel("Motivo"), "MCI");
-  await elegir(dlg.getByLabel("Proyecto / frente"), "Frente E2E");
-  await elegir(dlg.getByLabel("Lugar de intervención"), "Campo E2E");
-  await dlg.getByLabel("Fecha y hora de parada").fill(hace(300 + (ts % 600)));
-  await dlg.getByLabel("Horómetro").fill("1");
-  await dlg.getByRole("button", { name: "Registrar" }).click();
-  await confirmarCruce(dlg, "Registrar");
-  await page.waitForURL(/\/intervenciones\/[0-9a-f-]{36}$/);
-  const titulo = page.getByRole("heading", { level: 1 });
-  await expect(titulo).toContainText("Abierta");
-  const codigo1 = (await titulo.locator(".font-mono").first().textContent())!.trim();
-
-  // 2. Lo cierra con el formato F-40.
-  await page.getByRole("button", { name: "Cerrar parada" }).click();
-  dlg = page.getByRole("dialog", { name: /Cerrar parada/ });
-  await dlg.getByLabel("5. Fecha y hora de salida").fill(hace(60));
+  await expect(page.getByRole("button", { name: "Iniciar parada" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Intervención" }).click();
+  let dlg = page.getByRole("dialog", { name: /Registro de intervención/ });
+  const ini = 300 + (ts % 600);
+  await elegir(dlg.getByLabel("Código"), EQUIPO);
+  await dlg.getByLabel("3. Fecha y hora de parada").fill(hace(ini));
+  await dlg.getByLabel("4. Horómetro o km (parada)").fill("1");
+  await dlg.getByLabel("5. Fecha y hora de salida").fill(hace(ini - 60));
   await dlg.getByLabel("6. Horómetro o km (salida)").fill("2");
+  await elegir(dlg.getByLabel("8. Motivo de parada"), "MCI");
   await dlg.getByLabel("Motor E2E").check();
-  await elegir(dlg.getByLabel("12. Responsable de la parada"), "Mantenimiento E2E");
-  await elegir(dlg.getByLabel("13. Responsable de la demora"), "Logística E2E");
+  await dlg.getByLabel("11. Lugar de intervención").fill("Campo E2E");
+  await dlg.getByLabel("12. Responsable de la parada").fill("Mantenimiento E2E");
+  await dlg.getByLabel("13. Responsable de la demora").fill("Logística E2E");
+  await dlg.getByLabel("14. Proyecto / frente de trabajo").fill("Frente E2E");
   await dlg.getByLabel("Tarea 1", { exact: true }).fill("Cambio de manguera hidráulica");
   await elegir(dlg.getByLabel("V°B° · Supervisor que valida"), "Sara Supervisora E2E");
   await dlg.getByRole("button", { name: "Guardar" }).click();
   await confirmarCruce(dlg, "Guardar");
-  await expect(dlg).toBeHidden();
+  await abrirCreada(page);
+  const titulo = page.getByRole("heading", { level: 1 });
   await expect(titulo).toContainText("Cerrada");
+  const codigo1 = (await titulo.locator(".font-mono").first().textContent())!.trim();
 
   // 3. El PDF del día y el Excel del mes la traen.
   const dia = (await page.getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).first().textContent())!.slice(0, 10);
@@ -195,10 +203,9 @@ test("iniciar parada → cerrar con F-40 → PDF del día y Excel → importar s
     await page.waitForLoadState("networkidle");
   }
 
-  // 8. Ranking del mes: el equipo aparece con sus fallas no planificadas.
-  // Por el enlace (navegación del cliente), no con goto: el refresh de "Listo" corta un goto en Firefox.
-  await page.getByRole("link", { name: "Ranking de fallas" }).click();
-  await page.waitForURL(/vista=ranking/);
-  await ir(page, "/intervenciones?vista=ranking&desde=2026-01-01");
-  await expect(page.locator("tbody tr", { hasText: EQUIPO })).toBeVisible();
+  // 8. El planificador tiene las tres pestañas; el ranking de fallas ya no está aquí (sigue en Reportes).
+  await expect(page.getByRole("link", { name: "Ranking de fallas" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Observados" }).click();
+  await page.waitForURL(/vista=observados/);
+  await expect(page.getByText(/Corrígelos según la observación/)).toBeVisible();
 });

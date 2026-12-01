@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { verMiFicha } from "@/modules/identidad/application/consultas";
 import { cambiarClave } from "@/modules/identidad/application/cambiar-clave";
 import { cambiarRolCuenta } from "@/modules/identidad/application/cambiar-rol-cuenta";
 import { crearUsuario } from "@/modules/identidad/application/crear-usuario";
@@ -557,5 +558,31 @@ describe("cambiarClave", () => {
     );
     expect(r.ok).toBe(true);
     expect(f.log).toEqual(["clave-cambiada", "clave-marcada"]);
+  });
+});
+
+describe("ver mi ficha (perfil y empresa, solo lectura)", () => {
+  const pedidos: [string | null, string | null][] = [];
+  const lector = {
+    miFicha: async (personaId: string | null, empresaId: string | null) => {
+      pedidos.push([personaId, empresaId]);
+      return { persona: null, empresa: null };
+    },
+  };
+
+  it("cada uno pide su persona; la empresa solo el planificador; sin acceso, nada", async () => {
+    expect((await verMiFicha(planificador, lector)).ok).toBe(true);
+    expect((await verMiFicha(actor("TECNICO"), lector)).ok).toBe(true);
+    expect((await verMiFicha(actor("GERENTE"), lector)).ok).toBe(true);
+    expect(pedidos).toEqual([
+      ["p-PLANIFICADOR", A],
+      ["p-TECNICO", null],
+      ["p-GERENTE", null],
+    ]);
+    const baja = await verMiFicha(actor("TECNICO", { habilitado: false }), lector);
+    expect(baja.ok || baja.error.code).toBe("FORBIDDEN");
+    const sin = await verMiFicha(null, lector);
+    expect(sin.ok || sin.error.code).toBe("UNAUTHENTICATED");
+    expect(pedidos).toHaveLength(3);
   });
 });

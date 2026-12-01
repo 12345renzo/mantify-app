@@ -5,11 +5,28 @@ import { MAX_BYTES_IMAGEN, MIN_FIRMA } from "@/modules/trabajos/domain/fotos";
 import { Campo } from "@/shared/ui/campo";
 import { boton, campo } from "@/shared/ui/estilos";
 import { Modal } from "@/shared/ui/modal";
-import {
-  guardarFirmaAction,
-  miFirmaAction,
-  type EstadoTrabajo,
-} from "./actions";
+import { guardarFirmaAction, type EstadoTrabajo } from "./actions";
+
+// La firma se pide antes de necesitarla (al abrir el menú de usuario o el formulario F-40); «Mi firma» y
+// la vista previa del PDF usan esa misma petición. Se descarta al cerrar «Mi firma» (puede cambiar) y a
+// los 4 minutos (la URL firmada dura 5).
+let enCurso: Promise<string | null> | null = null;
+let pedidaEn = 0;
+export function precargarFirma() {
+  if (!enCurso || Date.now() - pedidaEn > 240_000) {
+    pedidaEn = Date.now();
+    enCurso = fetch("/api/cuenta/firma")
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`firma ${r.status}`);
+        return ((await r.json()) as { url: string | null }).url;
+      })
+      .catch((e) => {
+        enCurso = null;
+        throw e;
+      });
+  }
+  return enCurso;
+}
 
 // Botón + modal, para los avisos de "necesitas tu firma".
 export function ModalFirma() {
@@ -35,14 +52,18 @@ export function PanelFirma({
   abierto: boolean;
   onCerrar: () => void;
 }) {
+  const cerrar = () => {
+    enCurso = null;
+    onCerrar();
+  };
   return (
     <Modal
       abierto={abierto}
-      onCerrar={onCerrar}
+      onCerrar={cerrar}
       titulo="Mi firma"
       descripcion="Se copia en cada cierre y validación que hagas. Sube una foto o escaneo de tu firma en papel blanco, bien recortada."
     >
-      {abierto && <FormFirma onCerrar={onCerrar} />}
+      {abierto && <FormFirma onCerrar={cerrar} />}
     </Modal>
   );
 }
@@ -87,7 +108,9 @@ async function prepararFirma(archivo: File): Promise<Blob | string> {
 }
 
 function FormFirma({ onCerrar }: { onCerrar: () => void }) {
-  const [actual, setActual] = useState<string | null>(null);
+  // undefined: todavía cargando · null: no tiene firma · texto: URL de la firma actual ("" = tiene firma pero no se pudo mostrar).
+  const [actual, setActual] = useState<string | null | undefined>(undefined);
+  const [imagenLista, setImagenLista] = useState(false);
   const [lista, setLista] = useState<{ blob: Blob; vista: string } | null>(
     null,
   );
@@ -95,7 +118,10 @@ function FormFirma({ onCerrar }: { onCerrar: () => void }) {
   const [estado, enviar, pendiente] = useActionState<EstadoTrabajo, FormData>(
     async (previo, fd) => {
       const r = await guardarFirmaAction(previo, fd);
-      if (r.exito) onCerrar();
+      if (r.exito) {
+        enCurso = null; // la próxima vez muestra la nueva
+        onCerrar();
+      }
       return r;
     },
     {},
@@ -103,7 +129,9 @@ function FormFirma({ onCerrar }: { onCerrar: () => void }) {
 
   useEffect(() => {
     let vivo = true;
-    miFirmaAction().then((url) => vivo && setActual(url));
+    precargarFirma()
+      .then((url) => vivo && setActual(url))
+      .catch(() => vivo && setActual(null));
     return () => {
       vivo = false;
     };
@@ -139,20 +167,59 @@ function FormFirma({ onCerrar }: { onCerrar: () => void }) {
   return (
     <form action={guardar}>
       <div className="flex flex-col gap-5 p-6">
-        {actual && !lista && (
+        {!lista && (
           <div>
-            <p className="mb-1.5 text-xs text-muted">Firma actual</p>
-            {/* eslint-disable-next-line @next/next/no-img-element -- URL firmada de vida corta */}
-            <img
-              src={actual}
-              alt="Tu firma actual"
-              className="h-24 max-w-full rounded-lg border border-border bg-white object-contain"
-            />
+            <p className="mb-1.5 flex items-center gap-2 text-xs" role="status">
+              <span
+                className={`size-1.5 rounded-full ${actual === undefined ? "animate-pulse bg-muted" : actual !== null ? "bg-ok" : "bg-warn"}`}
+                aria-hidden="true"
+              />
+              <span
+                className={
+                  actual === undefined
+                    ? "text-muted"
+                    : actual !== null
+                      ? "font-semibold text-ok"
+                      : "font-semibold text-warn"
+                }
+              >
+                {actual === undefined
+                  ? "Cargando firma…"
+                  : actual !== null
+                    ? "Firma cargada"
+                    : "Sin firma cargada"}
+              </span>
+            </p>
+            {actual !== null && actual !== "" && (
+              <div className="relative h-24 max-w-full overflow-hidden rounded-lg border border-border bg-white">
+                {/* Reserva el espacio y late hasta que la imagen termine de bajar. */}
+                {!imagenLista && (
+                  <div
+                    className="absolute inset-0 animate-pulse bg-surface-2"
+                    aria-hidden="true"
+                  />
+                )}
+                {actual && (
+                  // eslint-disable-next-line @next/next/no-img-element -- URL firmada de vida corta
+                  <img
+                    src={actual}
+                    alt="Tu firma actual"
+                    onLoad={() => setImagenLista(true)}
+                    onError={() => setImagenLista(true)}
+                    className="h-full w-full object-contain"
+                  />
+                )}
+              </div>
+            )}
           </div>
         )}
         <Campo
           id="firma"
-          label={actual ? "Reemplazar firma" : "Imagen de tu firma"}
+          label={
+            typeof actual === "string"
+              ? "Reemplazar firma"
+              : "Imagen de tu firma"
+          }
           error={aviso ?? estado.error}
           ayuda={`PNG o JPG. Mínimo ${MIN_FIRMA.ancho}×${MIN_FIRMA.alto} px.`}
         >

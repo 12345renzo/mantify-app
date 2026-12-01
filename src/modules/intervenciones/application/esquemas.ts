@@ -103,20 +103,17 @@ const f40 = {
   motivoId: z.uuid("Marca el motivo de parada."),
   motivoOtro: textoOpcional(120),
   turno,
-  lugarId,
-  frenteId,
-  areaParadaId: z.uuid("Elige el responsable de la parada."),
-  areaDemoraId: z.uuid("Elige el responsable de la demora."),
+  // 11-14: texto libre (ya no catálogo).
+  lugar: texto(120, "Escribe el lugar de intervención."),
+  frente: texto(120, "Escribe el proyecto o frente de trabajo."),
+  areaParada: texto(120, "Escribe el responsable de la parada."),
+  areaDemora: texto(120, "Escribe el responsable de la demora."),
   supervisorId: z.uuid("Elige al supervisor que validará el reporte (V°B°)."),
   sistemas: z.array(z.uuid()).max(30),
   sistemaOtro: textoOpcional(120),
   tareas: z
     .array(
-      z.object({
-        descripcion: texto(500, "Describe la tarea.", true),
-        tecnico: textoOpcional(120),
-        hh: decimalOpcional,
-      }),
+      z.object({ descripcion: texto(500, "Describe la tarea.", true) }),
     )
     .min(1, "Describe al menos un trabajo realizado.")
     .max(MAX_TAREAS, `El formato admite hasta ${MAX_TAREAS} tareas: agrupa algunas.`),
@@ -191,6 +188,23 @@ export const editarSchema = z
   })
   .refine(reglaSistemas.check, reglaSistemas.error);
 export type EditarEntrada = z.output<typeof editarSchema>;
+
+// «Previsualizar PDF» (en el navegador, sin guardar): los mismos campos del F-40 que Guardar.
+// Los de inicio solo existen al registrar o cerrar OT; en cerrar/editar salen de la intervención.
+const siHay = <T extends z.ZodType>(s: T) =>
+  z.preprocess((v) => (v === "" ? undefined : v), s.optional());
+export const vistaPreviaSchema = z
+  .object({
+    equipoId: siHay(z.uuid("Elige el código del equipo.")),
+    inicio: siHay(fechaHora),
+    horometroInicio: siHay(horometro),
+    responsableId: siHay(z.uuid()),
+    responsableExterno: textoOpcional(120),
+    quitarFotos: z.array(z.uuid()).max(6),
+    ...f40,
+  })
+  .refine(reglaSistemas.check, reglaSistemas.error);
+export type VistaPreviaEntrada = z.output<typeof vistaPreviaSchema>;
 
 export const CAUSAS_RAIZ = [
   "Desgaste",

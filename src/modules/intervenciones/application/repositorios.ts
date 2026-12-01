@@ -130,6 +130,8 @@ export type AnalisisFalla = {
 };
 
 export type OpcionesIntervencion = {
+  // Nombre de la empresa (encabezado del PDF de la vista previa).
+  empresa: string;
   equipos: {
     id: string;
     codigo: string;
@@ -151,7 +153,7 @@ export type OpcionesIntervencion = {
   lugares: { id: string; nombre: string }[];
   frentes: { id: string; nombre: string }[];
   sistemas: { id: string; nombre: string }[];
-  supervisores: { id: string; nombre: string; cargo: string | null }[];
+  supervisores: { id: string; nombre: string; cargo: string | null; tieneFirma: boolean }[];
   tiposGrasa: { id: string; nombre: string }[];
 };
 
@@ -175,9 +177,16 @@ export interface LectorIntervenciones {
   reporte(filtro: FiltroReporte): Promise<Intervencion[]>;
   // Toda la empresa, sin detalle: solo lo que necesita el ranking de fallas.
   ranking(periodo: { desde: FechaISO; hasta: FechaISO }): Promise<IntervencionRanking[]>;
-  obtener(id: string): Promise<IntervencionDetalle | null>;
+  // urls=false: sin enlaces firmados de fotos y firmas (las acciones no los muestran; ahorra un viaje).
+  obtener(id: string, urls?: boolean): Promise<IntervencionDetalle | null>;
   opciones(empresaId: string): Promise<OpcionesIntervencion>;
+  // Un motivo activo de la empresa (validar al guardar sin cargar todas las opciones).
+  motivo(empresaId: string, id: string): Promise<OpcionesIntervencion["motivos"][number] | null>;
   nombreEmpresa(empresaId: string): Promise<string>;
+  // Ruta de la firma precargada del usuario (para la vista previa del PDF), o null.
+  miFirma(): Promise<string | null>;
+  // URL firmadas (ruta → URL) para mostrar fotos y firmas después de pintar la página.
+  urls(rutas: string[]): Promise<Record<string, string>>;
   // Bytes de fotos y firmas para el PDF (lo que no se pueda bajar, no viene).
   archivos(rutas: string[]): Promise<Map<string, Uint8Array>>;
 }
@@ -201,7 +210,7 @@ export interface IntervencionesRepositorio {
     fotos: string[],
     confirmarCruce: boolean,
     clave: string,
-  ): Promise<Result<{ id: string }>>;
+  ): Promise<Result<{ id: string; codigo: string }>>;
   editar(
     id: string,
     datos: DatosF40,

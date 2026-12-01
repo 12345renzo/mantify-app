@@ -20,8 +20,14 @@ import {
 } from "@/shared/kernel/fechas";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import { crearPdf } from "@/shared/exportar/pdf";
+import { webpAJpeg } from "@/shared/exportar/imagenes-pdf";
 import { crearXlsx } from "@/shared/exportar/xlsx";
-import { ahoraEn, duracionHoras, fechaDe, type FechaHora } from "../domain/duracion";
+import {
+  ahoraEn,
+  duracionHoras,
+  fechaDe,
+  type FechaHora,
+} from "../domain/duracion";
 import { prepararImportacion, type ErrorFila } from "../domain/importacion";
 import {
   horasRealesValidas,
@@ -30,7 +36,11 @@ import {
   puedeValidar,
 } from "../domain/acceso";
 import { rankingFallas, type FilaRanking } from "../domain/ranking-fallas";
-import { MAX_FOTOS_INTERVENCION, revisarIntervencion } from "../domain/revision-intervencion";
+import {
+  MAX_FOTOS_INTERVENCION,
+  revisarIntervencion,
+  type TramoIntervencion,
+} from "../domain/revision-intervencion";
 import { pdfF40 } from "./pdf-f40";
 import { hojasMensual, pdfDiario } from "./reportes";
 import type {
@@ -55,11 +65,13 @@ export const MAX_DIAS_REPORTE = 366;
 const noEncontrada = () =>
   err(new DomainError("NOT_FOUND", "intervencion no existe"));
 
-async function contexto(
+// Permiso primero; después la empresa y lo que pida `cargar`, en paralelo (cada viaje a la base cuesta).
+async function contexto<T = undefined>(
   actor: Actor | null,
   accion: "leer" | "crear" | "editar",
   repos: Pick<ReposIntervenciones, "trabajos">,
   soloPlanificacion = false,
+  cargar?: (empresaId: string) => Promise<T>,
 ) {
   const permiso = exigirPermiso(actor, accion, "intervenciones");
   if (!permiso.ok) return permiso;
@@ -68,8 +80,16 @@ async function contexto(
   }
   const empresaId = empresaDeTrabajo(permiso.value, null);
   if (!empresaId.ok) return empresaId;
-  const empresa = await repos.trabajos.lector.empresa(empresaId.value);
-  return ok({ actor: permiso.value, empresaId: empresaId.value, empresa });
+  const [empresa, extra] = await Promise.all([
+    repos.trabajos.lector.empresa(empresaId.value),
+    cargar?.(empresaId.value),
+  ]);
+  return ok({
+    actor: permiso.value,
+    empresaId: empresaId.value,
+    empresa,
+    extra: extra as T,
+  });
 }
 
 // Rango de fechas válido y acotado (la base vuelve a limitarlo).
@@ -135,15 +155,24 @@ export async function verIntervencion(
   id: string,
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
+  // La página puede pedirla antes, a la vez que la sesión (RLS ya filtra por usuario).
+  precargada?: Promise<IntervencionDetalle | null>,
 ): Promise<Result<VistaIntervencion | null>> {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    false,
+    () => precargada ?? repos.lector.obtener(id),
+  );
   if (!c.ok) return c;
-  const p = await repos.lector.obtener(id);
+  const p = c.value.extra;
   if (!p) return ok(null);
   const escribe = exigirPermiso(c.value.actor, "editar", "intervenciones").ok;
   return ok({
     intervencion: p,
-    cierra: escribe && p.estado === "ABIERTA" && puedeCorregir(c.value.actor, p),
+    cierra:
+      escribe && p.estado === "ABIERTA" && puedeCorregir(c.value.actor, p),
     edita: escribe && p.estado === "CERRADA" && puedeCorregir(c.value.actor, p),
     valida: puedeValidar(c.value.actor, p),
     elimina: exigirPermiso(c.value.actor, "dar_baja", "intervenciones").ok,
@@ -198,18 +227,20 @@ async function subirFotos(
   const tipos = revisarImagenes(fotos);
   if (!tipos.ok) return tipos;
   // shortcut: si la base rechaza después de subir, las fotos quedan huérfanas (igual que en backlogs).
-  const rutas: string[] = [];
-  for (const [i, bytes] of fotos.entries()) {
-    const r = await repos.trabajos.trabajos.subirImagen(
-      empresaId,
-      "intervenciones",
-      bytes,
-      tipos.value[i],
-    );
-    if (!r.ok) return r;
-    rutas.push(r.value);
-  }
-  return ok(rutas);
+  // En paralelo: una subida por foto, todas a la vez.
+  const subidas = await Promise.all(
+    fotos.map((bytes, i) =>
+      repos.trabajos.trabajos.subirImagen(
+        empresaId,
+        "intervenciones",
+        bytes,
+        tipos.value[i],
+      ),
+    ),
+  );
+  const fallo = subidas.find((r) => !r.ok);
+  if (fallo && !fallo.ok) return fallo;
+  return ok(subidas.map((r) => (r.ok ? r.value : "")));
 }
 
 // Inicio: el equipo queda en mantenimiento.
@@ -220,7 +251,9 @@ export async function iniciarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "crear", repos);
+  const c = await contexto(actor, "crear", repos, false, (e) =>
+    repos.lector.motivo(e, entrada.motivoId),
+  );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
   if (entrada.inicio > ahoraEn(zona, ahora)) {
@@ -229,8 +262,7 @@ export async function iniciarIntervencion(
   if (fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
-  const opciones = await repos.lector.opciones(c.value.empresaId);
-  const motivo = opciones.motivos.find((m) => m.id === entrada.motivoId);
+  const motivo = c.value.extra;
   if (!motivo) return err(new DomainError("VALIDATION", "motivo_no_valido"));
   const otras = await otrasDelEquipo(
     repos,
@@ -256,7 +288,12 @@ export async function iniciarIntervencion(
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
   const { clave, confirmarCruce, ...datos } = entrada;
-  return repos.intervenciones.iniciar(datos, rutas.value, confirmarCruce, clave);
+  return repos.intervenciones.iniciar(
+    datos,
+    rutas.value,
+    confirmarCruce,
+    clave,
+  );
 }
 
 // Cierre: salida posterior, horómetro que no baja, sin duplicados; el cruce se confirma.
@@ -267,10 +304,12 @@ export async function cerrarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<void>> {
-  const c = await contexto(actor, "editar", repos);
+  const c = await contexto(actor, "editar", repos, false, () =>
+    repos.lector.obtener(entrada.intervencionId, false),
+  );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
-  const p = await repos.lector.obtener(entrada.intervencionId);
+  const p = c.value.extra;
   if (!p) return noEncontrada();
   if (!puedeCorregir(c.value.actor, p)) {
     return err(new DomainError("FORBIDDEN", "no autorizado"));
@@ -284,12 +323,9 @@ export async function cerrarIntervencion(
   if (p.fotos.length + fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
-  const otras = await otrasDelEquipo(
-    repos,
-    p.equipoId,
-    p.inicio,
-    hoyEn(zona, ahora),
-  );
+  // Cruce y duplicado los revisa la base al guardar (_intervencion_cruce → «cruce», índice
+  // intervenciones_duplicado), con los mismos mensajes: consultarlos antes era un viaje más en fila.
+  const otras: TramoIntervencion[] = [];
   const revision = aplicarRevision(
     revisarIntervencion(
       {
@@ -306,7 +342,12 @@ export async function cerrarIntervencion(
     entrada.confirmarCruce,
   );
   if (!revision.ok) return revision;
-  if (!horasRealesValidas(entrada.horasReales, duracionHoras(p.inicio, entrada.fin))) {
+  if (
+    !horasRealesValidas(
+      entrada.horasReales,
+      duracionHoras(p.inicio, entrada.fin),
+    )
+  ) {
     return err(new DomainError("VALIDATION", "horas_reales"));
   }
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
@@ -328,8 +369,10 @@ export async function registrarIntervencion(
   fotos: Uint8Array[],
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
-): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "crear", repos);
+): Promise<Result<{ id: string; codigo: string }>> {
+  const c = await contexto(actor, "crear", repos, false, (e) =>
+    repos.lector.motivo(e, entrada.motivoId),
+  );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
   if (entrada.fin > ahoraEn(zona, ahora)) {
@@ -338,10 +381,11 @@ export async function registrarIntervencion(
   if (fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
-  const opciones = await repos.lector.opciones(c.value.empresaId);
-  const motivo = opciones.motivos.find((m) => m.id === entrada.motivoId);
+  const motivo = c.value.extra;
   if (!motivo) return err(new DomainError("VALIDATION", "motivo_no_valido"));
-  const otras = await otrasDelEquipo(repos, entrada.equipoId, entrada.inicio, hoyEn(zona, ahora));
+  // Cruce y duplicado los revisa la base al guardar (_intervencion_cruce → «cruce», índice
+  // intervenciones_duplicado), con los mismos mensajes: consultarlos antes era un viaje más en fila.
+  const otras: TramoIntervencion[] = [];
   const revision = aplicarRevision(
     revisarIntervencion(
       {
@@ -357,13 +401,23 @@ export async function registrarIntervencion(
     entrada.confirmarCruce,
   );
   if (!revision.ok) return revision;
-  if (!horasRealesValidas(entrada.horasReales, duracionHoras(entrada.inicio, entrada.fin))) {
+  if (
+    !horasRealesValidas(
+      entrada.horasReales,
+      duracionHoras(entrada.inicio, entrada.fin),
+    )
+  ) {
     return err(new DomainError("VALIDATION", "horas_reales"));
   }
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
   const { clave, confirmarCruce, ...datos } = entrada;
-  return repos.intervenciones.registrar(datos, rutas.value, confirmarCruce, clave);
+  return repos.intervenciones.registrar(
+    datos,
+    rutas.value,
+    confirmarCruce,
+    clave,
+  );
 }
 
 // Corregir una cerrada: el V°B° vuelve a pendiente y la firma del supervisor deja de valer.
@@ -374,26 +428,34 @@ export async function editarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<void>> {
-  const c = await contexto(actor, "editar", repos);
+  const c = await contexto(actor, "editar", repos, false, (e) =>
+    Promise.all([
+      repos.lector.obtener(entrada.intervencionId, false),
+      repos.lector.motivo(e, entrada.motivoId),
+    ]),
+  );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
-  const p = await repos.lector.obtener(entrada.intervencionId);
+  const [p, motivoNuevo] = c.value.extra;
   if (!p) return noEncontrada();
   if (!puedeCorregir(c.value.actor, p)) {
     return err(new DomainError("FORBIDDEN", "no autorizado"));
   }
-  if (p.estado !== "CERRADA") return err(new DomainError("CONFLICT", "estado_cambio"));
+  if (p.estado !== "CERRADA")
+    return err(new DomainError("CONFLICT", "estado_cambio"));
   if (entrada.fin > ahoraEn(zona, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
   }
-  const quedan = p.fotos.filter((f) => !entrada.quitarFotos.includes(f.id)).length;
+  const quedan = p.fotos.filter(
+    (f) => !entrada.quitarFotos.includes(f.id),
+  ).length;
   if (quedan + fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
-  const motivo =
-    (await repos.lector.opciones(c.value.empresaId)).motivos.find((m) => m.id === entrada.motivoId)
-      ?.codigo ?? p.motivoCodigo;
-  const otras = await otrasDelEquipo(repos, p.equipoId, p.inicio, hoyEn(zona, ahora));
+  const motivo = motivoNuevo?.codigo ?? p.motivoCodigo;
+  // Cruce y duplicado los revisa la base al guardar (_intervencion_cruce → «cruce», índice
+  // intervenciones_duplicado), con los mismos mensajes: consultarlos antes era un viaje más en fila.
+  const otras: TramoIntervencion[] = [];
   const revision = aplicarRevision(
     revisarIntervencion(
       {
@@ -410,12 +472,24 @@ export async function editarIntervencion(
     entrada.confirmarCruce,
   );
   if (!revision.ok) return revision;
-  if (!horasRealesValidas(entrada.horasReales, duracionHoras(p.inicio, entrada.fin))) {
+  if (
+    !horasRealesValidas(
+      entrada.horasReales,
+      duracionHoras(p.inicio, entrada.fin),
+    )
+  ) {
     return err(new DomainError("VALIDATION", "horas_reales"));
   }
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
-  const { intervencionId, version, quitarFotos, clave, confirmarCruce, ...datos } = entrada;
+  const {
+    intervencionId,
+    version,
+    quitarFotos,
+    clave,
+    confirmarCruce,
+    ...datos
+  } = entrada;
   return repos.intervenciones.editar(
     intervencionId,
     datos,
@@ -433,9 +507,11 @@ export async function darVbIntervencion(
   entrada: VbEntrada,
   repos: ReposIntervenciones,
 ): Promise<Result<void>> {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(actor, "leer", repos, false, () =>
+    repos.lector.obtener(entrada.intervencionId, false),
+  );
   if (!c.ok) return c;
-  const p = await repos.lector.obtener(entrada.intervencionId);
+  const p = c.value.extra;
   if (!p) return noEncontrada();
   if (!puedeValidar(c.value.actor, p)) {
     return err(
@@ -444,7 +520,12 @@ export async function darVbIntervencion(
         : new DomainError("FORBIDDEN", "no autorizado"),
     );
   }
-  return repos.intervenciones.darVb(p.id, entrada.aprobar, entrada.nota, entrada.clave);
+  return repos.intervenciones.darVb(
+    p.id,
+    entrada.aprobar,
+    entrada.nota,
+    entrada.clave,
+  );
 }
 
 // Solo el planificador; queda en la auditoría.
@@ -465,9 +546,11 @@ export async function backlogDesdeHallazgo(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "crear", repos);
+  const c = await contexto(actor, "crear", repos, false, () =>
+    repos.lector.obtener(entrada.intervencionId, false),
+  );
   if (!c.ok) return c;
-  const p = await repos.lector.obtener(entrada.intervencionId);
+  const p = c.value.extra;
   if (!p) return noEncontrada();
   if (!p.hallazgo || p.backlog) {
     return err(new DomainError("VALIDATION", "intervencion_no_valida"));
@@ -559,7 +642,11 @@ export async function exportarDiario(
   fecha: FechaISO,
   repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<Archivo>> {
-  const r = await reporteIntervenciones(actor, { desde: fecha, hasta: fecha }, repos);
+  const r = await reporteIntervenciones(
+    actor,
+    { desde: fecha, hasta: fecha },
+    repos,
+  );
   if (!r.ok) return r;
   const empresa = await repos.lector.nombreEmpresa(actor!.empresaId!);
   return ok({
@@ -598,17 +685,21 @@ export async function exportarF40(
   const permiso = exigirPermiso(actor, "leer", "intervenciones");
   if (!permiso.ok) return permiso;
   // La base solo la devuelve si este usuario la puede ver.
-  const p = await repos.lector.obtener(id);
+  const p = await repos.lector.obtener(id, false);
   if (!p) return noEncontrada();
-  if (p.estado !== "CERRADA") return err(new DomainError("VALIDATION", "abierta"));
+  if (p.estado !== "CERRADA")
+    return err(new DomainError("VALIDATION", "abierta"));
   const [empresa, archivos] = await Promise.all([
     repos.lector.nombreEmpresa(permiso.value.empresaId!),
-    repos.lector.archivos([...p.firmas.map((f) => f.ruta), ...p.fotos.map((f) => f.ruta)]),
+    repos.lector.archivos([
+      ...p.firmas.map((f) => f.ruta),
+      ...p.fotos.map((f) => f.ruta),
+    ]),
   ]);
   return ok({
     nombre: `${p.codigo}-SGIF-FOR-MTTO-40.pdf`,
     tipo: "application/pdf",
-    bytes: pdfF40(p, empresa, archivos),
+    bytes: pdfF40(p, empresa, await webpAJpeg(archivos)),
   });
 }
 
@@ -621,27 +712,41 @@ export async function cerrarOtConReporte(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "editar", repos);
+  const c = await contexto(actor, "editar", repos, false, (e) =>
+    repos.lector.motivo(e, entrada.motivoId),
+  );
   if (!c.ok) return c;
   if (entrada.fin > ahoraEn(c.value.empresa.zonaHoraria, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
   }
-  if (!horasRealesValidas(entrada.horasReales, duracionHoras(entrada.inicio, entrada.fin))) {
+  if (
+    !horasRealesValidas(
+      entrada.horasReales,
+      duracionHoras(entrada.inicio, entrada.fin),
+    )
+  ) {
     return err(new DomainError("VALIDATION", "horas_reales"));
   }
   if (fotos.length > MAX_FOTOS_INTERVENCION) {
     return err(new DomainError("VALIDATION", "fotos_maximo"));
   }
-  const motivo = (await repos.lector.opciones(c.value.empresaId)).motivos.find((m) => m.id === entrada.motivoId);
+  const motivo = c.value.extra;
   if (!motivo) return err(new DomainError("VALIDATION", "motivo_no_valido"));
   if (
     (motivo.codigo === "MCI" || motivo.codigo === "MCP") &&
-    (!entrada.sintoma || entrada.causas.length + (entrada.causaOtra ? 1 : 0) === 0)
+    (!entrada.sintoma ||
+      entrada.causas.length + (entrada.causaOtra ? 1 : 0) === 0)
   ) {
     return err(new DomainError("VALIDATION", "analisis_obligatorio"));
   }
   const rutas = await subirFotos(repos, c.value.empresaId, fotos);
   if (!rutas.ok) return rutas;
   const { backlogId, clave, confirmarCruce, ...datos } = entrada;
-  return repos.intervenciones.cerrarOt(backlogId, datos, rutas.value, confirmarCruce, clave);
+  return repos.intervenciones.cerrarOt(
+    backlogId,
+    datos,
+    rutas.value,
+    confirmarCruce,
+    clave,
+  );
 }

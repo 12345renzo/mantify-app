@@ -264,12 +264,6 @@ export async function reabrirAction(
   return terminar(r, valores, "Trabajo reabierto.");
 }
 
-export async function miFirmaAction(): Promise<string | null> {
-  const actor = await obtenerActor();
-  if (!actor?.habilitado || !actor.empresaId) return null;
-  return (await reposTrabajos()).lector.miFirma();
-}
-
 export async function guardarFirmaAction(
   _previo: EstadoTrabajo,
   fd: FormData,

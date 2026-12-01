@@ -5,6 +5,7 @@ import {
   urlsFirmadas,
 } from "@/modules/trabajos/infrastructure/trabajos-repositorio";
 import { err, ok } from "@/shared/kernel/result";
+import { DomainError } from "@/shared/kernel/errors";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { Database } from "@/shared/supabase/database.types";
 import type { SupabaseServidor } from "@/shared/supabase/server";
@@ -71,7 +72,11 @@ type Detalle = {
     prox_horometro: number | null;
     prox_tipo: string | null;
   } | null;
-  pendientes: { descripcion: string; backlog_id: string | null; backlog_codigo: string | null }[];
+  pendientes: {
+    descripcion: string;
+    backlog_id: string | null;
+    backlog_codigo: string | null;
+  }[];
 };
 
 // Los datos del F-40 como los lee _intervencion_guardar_f40 en la base.
@@ -84,20 +89,16 @@ function jsonF40(d: DatosF40) {
     motivo_id: d.motivoId,
     motivo_otro: d.motivoOtro ?? "",
     turno: d.turno,
-    lugar_id: d.lugarId,
-    frente_id: d.frenteId,
-    area_parada_id: d.areaParadaId,
-    area_demora_id: d.areaDemoraId,
+    lugar: d.lugar,
+    frente: d.frente,
+    area_parada: d.areaParada,
+    area_demora: d.areaDemora,
     supervisor_id: d.supervisorId,
     sistemas: [
       ...d.sistemas.map((id) => ({ sistema_id: id })),
       ...(d.sistemaOtro ? [{ otro: d.sistemaOtro }] : []),
     ],
-    tareas: d.tareas.map((t) => ({
-      descripcion: t.descripcion,
-      tecnico: t.tecnico ?? "",
-      hh: t.hh ?? "",
-    })),
+    tareas: d.tareas.map((t) => ({ descripcion: t.descripcion })),
     materiales: d.materiales.map((m) => ({
       material: m.material,
       cantidad: m.cantidad ?? "",
@@ -115,7 +116,10 @@ function jsonF40(d: DatosF40) {
           },
         }
       : {}),
-    fotos_meta: d.fotosMeta.map((f) => ({ etapa: f.etapa, descripcion: f.descripcion ?? "" })),
+    fotos_meta: d.fotosMeta.map((f) => ({
+      etapa: f.etapa,
+      descripcion: f.descripcion ?? "",
+    })),
   };
 }
 
@@ -166,7 +170,9 @@ function aIntervencion(f: FilaReporte): Intervencion {
   };
 }
 
-export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenciones {
+export function crearLectorIntervenciones(
+  db: SupabaseServidor,
+): LectorIntervenciones {
   return {
     async reporte(f) {
       const data = lista(
@@ -182,7 +188,10 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
 
     async ranking(p) {
       const data = lista(
-        await db.rpc("intervenciones_ranking", { p_desde: p.desde, p_hasta: p.hasta }),
+        await db.rpc("intervenciones_ranking", {
+          p_desde: p.desde,
+          p_hasta: p.hasta,
+        }),
       );
       return data.map((f) => ({
         equipoId: f.equipo_id,
@@ -193,19 +202,43 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
       }));
     },
 
-    async obtener(id) {
+    async motivo(empresaId, id) {
+      const { data: m } = await db
+        .from("motivos_parada")
+        .select("id, codigo, nombre, es_planificado")
+        .eq("empresa_id", empresaId)
+        .eq("id", id)
+        .eq("activo", true)
+        .maybeSingle();
+      return m
+        ? {
+            id: m.id,
+            codigo: m.codigo,
+            nombre: m.nombre,
+            esPlanificado: m.es_planificado === true && m.codigo !== "MCI",
+          }
+        : null;
+    },
+
+    async obtener(id, conUrls = true) {
       const [filas, detalle] = await Promise.all([
         db
-          .rpc("intervenciones_reporte", { p_desde: null, p_hasta: null, p_id: id })
+          .rpc("intervenciones_reporte", {
+            p_desde: null,
+            p_hasta: null,
+            p_id: id,
+          })
           .then(lista),
         db.rpc("intervencion_detalle", { p_id: id }),
       ]);
       const d = detalle.data as Detalle | null;
       if (!filas[0] || !d) return null;
-      const urls = await urlsFirmadas(db, [
-        ...d.fotos.map((f) => f.ruta),
-        ...d.firmas.map((f) => f.ruta),
-      ]);
+      const urls = !conUrls
+        ? new Map<string, string>()
+        : await urlsFirmadas(db, [
+            ...d.fotos.map((f) => f.ruta),
+            ...d.firmas.map((f) => f.ruta),
+          ]);
       return {
         ...aIntervencion(filas[0]),
         fotos: d.fotos.map((f) => ({
@@ -220,9 +253,15 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
         frenteId: d.frente_id,
         areaParadaId: d.area_parada_id,
         areaDemoraId: d.area_demora_id,
-        sistemas: d.sistemas.map((x) => ({ sistemaId: x.sistema_id, nombre: x.nombre })),
+        sistemas: d.sistemas.map((x) => ({
+          sistemaId: x.sistema_id,
+          nombre: x.nombre,
+        })),
         tareas: d.tareas.map((t) => ({ ...t, hh: num(t.hh) })),
-        materiales: d.materiales.map((m) => ({ ...m, cantidad: num(m.cantidad) })),
+        materiales: d.materiales.map((m) => ({
+          ...m,
+          cantidad: num(m.cantidad),
+        })),
         firmas: d.firmas.map((f) => ({
           tipo: f.tipo,
           ruta: f.ruta,
@@ -258,11 +297,22 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
       };
     },
 
+    async miFirma() {
+      const { data } = await db.rpc("mi_firma");
+      return typeof data === "string" && data ? data : null;
+    },
+
+    async urls(rutas) {
+      return Object.fromEntries(await urlsFirmadas(db, rutas));
+    },
+
     async archivos(rutas) {
       const pares = await Promise.all(
         rutas.map(async (r) => {
           const { data } = await db.storage.from("archivos").download(r);
-          return data ? ([r, new Uint8Array(await data.arrayBuffer())] as const) : null;
+          return data
+            ? ([r, new Uint8Array(await data.arrayBuffer())] as const)
+            : null;
         }),
       );
       return new Map(pares.filter((x) => x !== null));
@@ -278,53 +328,71 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
     },
 
     async opciones(empresaId) {
-      const [equipos, motivos, areas, personas, ubicaciones, sistemas, supervisores, tiposGrasa] =
-        await Promise.all([
-          db.rpc("equipos_para_intervenciones").then(lista),
-          db
-            .from("motivos_parada")
-            .select("id, codigo, nombre, es_planificado")
-            .eq("empresa_id", empresaId)
-            .eq("activo", true)
-            .order("codigo")
-            .then(lista),
-          db
-            .from("areas_responsables")
-            .select("id, nombre, tipo")
-            .eq("empresa_id", empresaId)
-            .eq("activo", true)
-            .order("nombre")
-            .then(lista),
-          db.rpc("personas_activas").then(lista),
-          db
-            .from("ubicaciones")
-            .select("id, nombre, tipo")
-            .eq("empresa_id", empresaId)
-            .eq("activo", true)
-            .in("tipo", ["LUGAR", "FRENTE"])
-            .order("orden")
-            .order("nombre")
-            .then(lista),
-          db
-            .from("sistemas_mantenimiento")
-            .select("id, nombre")
-            .eq("empresa_id", empresaId)
-            .eq("activo", true)
-            .order("orden")
-            .order("nombre")
-            .then(lista),
-          db.rpc("supervisores_para_intervenciones").then(lista),
-          db
-            .from("tipos_grasa")
-            .select("id, nombre")
-            .eq("empresa_id", empresaId)
-            .eq("activo", true)
-            .order("nombre")
-            .then(lista),
-        ]);
+      const [
+        equipos,
+        motivos,
+        areas,
+        personas,
+        ubicaciones,
+        sistemas,
+        supervisores,
+        tiposGrasa,
+        empresa,
+      ] = await Promise.all([
+        db.rpc("equipos_para_intervenciones").then(lista),
+        db
+          .from("motivos_parada")
+          .select("id, codigo, nombre, es_planificado")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("codigo")
+          .then(lista),
+        db
+          .from("areas_responsables")
+          .select("id, nombre, tipo")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("nombre")
+          .then(lista),
+        db.rpc("personas_activas").then(lista),
+        db
+          .from("ubicaciones")
+          .select("id, nombre, tipo")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .in("tipo", ["LUGAR", "FRENTE"])
+          .order("orden")
+          .order("nombre")
+          .then(lista),
+        db
+          .from("sistemas_mantenimiento")
+          .select("id, nombre")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("orden")
+          .order("nombre")
+          .then(lista),
+        db.rpc("supervisores_para_intervenciones").then(lista),
+        db
+          .from("tipos_grasa")
+          .select("id, nombre")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("nombre")
+          .then(lista),
+        db
+          .from("empresas")
+          .select("nombre")
+          .eq("id", empresaId)
+          .maybeSingle()
+          .then((r) => r.data?.nombre ?? ""),
+      ]);
       const ubic = (tipo: string) =>
-        ubicaciones.filter((u) => u.tipo === tipo).map(({ id, nombre }) => ({ id, nombre }));
+        ubicaciones
+          .filter((u) => u.tipo === tipo)
+          .map(({ id, nombre }) => ({ id, nombre }));
       return {
+        empresa,
         equipos: equipos.map((e) => ({
           id: e.id,
           codigo: e.codigo,
@@ -348,7 +416,10 @@ export function crearLectorIntervenciones(db: SupabaseServidor): LectorIntervenc
         lugares: ubic("LUGAR"),
         frentes: ubic("FRENTE"),
         sistemas,
-        supervisores,
+        supervisores: supervisores.map(({ tiene_firma, ...x }) => ({
+          ...x,
+          tieneFirma: tiene_firma,
+        })),
         tiposGrasa,
       };
     },
@@ -394,7 +465,8 @@ export function crearIntervencionesRepositorio(
       ),
 
     async registrar(d, fotos, confirmar, clave) {
-      const { data, error } = await db.rpc("registrar_intervencion", {
+      // Devuelve también el código (para el aviso), en el mismo viaje.
+      const { data, error } = await db.rpc("registrar_intervencion_codigo", {
         p_datos: {
           ...jsonF40(d),
           equipo_id: d.equipoId,
@@ -408,7 +480,10 @@ export function crearIntervencionesRepositorio(
         p_clave: clave,
       });
       if (error) return err(aDomainError(error));
-      return ok({ id: data });
+      const fila = data?.[0];
+      if (!fila)
+        return err(new DomainError("NOT_FOUND", "intervencion no existe"));
+      return ok({ id: fila.id, codigo: fila.codigo });
     },
 
     editar: (id, d, fotos, quitar, version, confirmar, clave) =>
@@ -434,7 +509,8 @@ export function crearIntervencionesRepositorio(
         }),
       ),
 
-    eliminar: (id) => rpc(db.rpc("eliminar_intervencion", { p_intervencion: id })),
+    eliminar: (id) =>
+      rpc(db.rpc("eliminar_intervencion", { p_intervencion: id })),
 
     async cerrarOt(backlogId, d, fotos, confirmar, clave) {
       const { data, error } = await db.rpc("cerrar_ot_con_reporte", {

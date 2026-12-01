@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { IconoCerrar } from "./iconos";
 
 // <dialog> nativo: atrapa el foco, cierra con Esc y bloquea el fondo sin librerías.
@@ -10,6 +10,7 @@ export function Modal({
   titulo,
   descripcion,
   ancho,
+  confirmarSalida,
   children,
 }: {
   abierto: boolean;
@@ -18,9 +19,16 @@ export function Modal({
   descripcion?: string;
   // Formularios largos: en pantalla de PC la caja es más ancha (el contenido decide si usa dos columnas).
   ancho?: boolean;
+  // Formularios largos: clic fuera o Esc preguntan antes de cerrar (no se pierde lo llenado).
+  confirmarSalida?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Id propio: con un modal dentro de otro, cada uno anuncia su título.
+  const idTitulo = useId();
+  const salir = () => {
+    if (!confirmarSalida || window.confirm("¿Seguro que quieres salir? Se perderá lo que llenaste.")) onCerrar();
+  };
 
   useEffect(() => {
     const d = ref.current;
@@ -32,13 +40,13 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="modal-titulo"
+      aria-labelledby={idTitulo}
       onCancel={(e) => {
         e.preventDefault();
-        onCerrar();
+        salir();
       }}
       // Clic en el fondo oscuro (fuera de la caja) cierra.
-      onClick={(e) => e.target === e.currentTarget && onCerrar()}
+      onClick={(e) => e.target === e.currentTarget && salir()}
       className={`m-auto max-h-[90dvh] ${ancho ? "w-[min(calc(100%-1.5rem),44rem)] lg:w-[min(calc(100%-3rem),72rem)]" : "w-[min(calc(100%-1.5rem),44rem)]"} overflow-hidden rounded-[1.25rem] border border-border bg-surface p-0 text-left text-fg shadow-[var(--shadow-pop)] backdrop:bg-[#0c100d]/55 backdrop:backdrop-blur-[3px]`}
     >
       {abierto && (
@@ -49,7 +57,7 @@ export function Modal({
                 Mantify · formulario
               </p>
               <h2
-                id="modal-titulo"
+                id={idTitulo}
                 className="text-lg leading-tight font-semibold tracking-[-0.03em]"
               >
                 {titulo}

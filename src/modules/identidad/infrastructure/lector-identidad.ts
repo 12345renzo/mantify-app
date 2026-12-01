@@ -85,6 +85,50 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
       };
     },
 
+    async miFicha(personaId, empresaId) {
+      const [persona, empresa] = await Promise.all([
+        personaId
+          ? db
+              .from("personas")
+              .select("nombres, apellidos, tipo_documento, numero_documento, cargo, telefono, tipo_vinculo, estado")
+              .eq("id", personaId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        empresaId
+          ? db
+              .from("empresas")
+              .select("nombre, razon_social, ruc, correo_contacto, zona_horaria, estado, planes(nombre)")
+              .eq("id", empresaId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+      if (persona.error) throw aDomainError(persona.error);
+      if (empresa.error) throw aDomainError(empresa.error);
+      const p = persona.data;
+      const e = empresa.data;
+      return {
+        persona: p && {
+          nombres: p.nombres,
+          apellidos: p.apellidos,
+          tipoDocumento: p.tipo_documento,
+          numeroDocumento: p.numero_documento,
+          cargo: p.cargo,
+          telefono: p.telefono,
+          tipoVinculo: p.tipo_vinculo,
+          activa: p.estado === "ACTIVA",
+        },
+        empresa: e && {
+          nombre: e.nombre,
+          razonSocial: e.razon_social,
+          ruc: e.ruc,
+          correoContacto: e.correo_contacto,
+          zonaHoraria: e.zona_horaria,
+          activa: e.estado === "ACTIVA",
+          plan: e.planes?.nombre ?? null,
+        },
+      };
+    },
+
     async miPerfil(actor: Actor) {
       const [persona, empresa] = await Promise.all([
         actor.personaId

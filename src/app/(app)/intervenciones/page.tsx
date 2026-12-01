@@ -6,7 +6,6 @@ import { sanearBusqueda } from "@/modules/equipos/application/casos-uso";
 import { puede } from "@/modules/identidad/domain/permisos";
 import {
   opcionesIntervencion,
-  rankingIntervenciones,
   reporteIntervenciones,
 } from "@/modules/intervenciones/application/casos-uso";
 import { fechaUrl } from "@/modules/intervenciones/application/esquemas";
@@ -16,7 +15,7 @@ import {
 } from "@/modules/intervenciones/application/reportes";
 import { ahoraEn } from "@/modules/intervenciones/domain/duracion";
 import { reposIntervenciones } from "@/modules/intervenciones/infrastructure";
-import { puedeImportar, puedeValidar } from "@/modules/intervenciones/domain/acceso";
+import { puedeCorregir, puedeImportar, puedeValidar } from "@/modules/intervenciones/domain/acceso";
 import { fechaDe } from "@/modules/intervenciones/domain/duracion";
 import { diaPorDefecto, filtrar, resumen, tiraSemana } from "@/modules/intervenciones/domain/listado";
 import type { Intervencion } from "@/modules/intervenciones/application/repositorios";
@@ -26,8 +25,8 @@ import { boton, campo, campo2, tarjeta } from "@/shared/ui/estilos";
 import { formatoFecha } from "@/shared/ui/formato";
 import { IconoIntervencion } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../encabezado";
-import { ModalF40 } from "./formulario-f40";
-import { ModalImportar, ModalIniciar } from "./modales-intervencion";
+import { ModalF40, ModalVb } from "./formulario-f40";
+import { ModalImportar } from "./modales-intervencion";
 
 export const metadata: Metadata = { title: "Registro de intervenciones" };
 
@@ -52,9 +51,12 @@ const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const VISTAS = {
   registro: "Registro",
   validar: "Por validar",
-  ranking: "Ranking de fallas",
+  observados: "Observados",
 } as const;
 type Vista = keyof typeof VISTAS;
+// El supervisor valida u observa: no tiene la vista de observados (esos vuelven al técnico).
+const vistasDe = (rol: string | null): Vista[] =>
+  rol === "SUPERVISOR" ? ["registro", "validar"] : ["registro", "validar", "observados"];
 
 const nf = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 });
 const th =
@@ -67,15 +69,13 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     accion: "leer",
     recurso: "intervenciones",
   });
+  const vistas = vistasDe(actor.rol);
   const v = uno(params.vista);
-  const vista: Vista = v && v in VISTAS ? (v as Vista) : "registro";
+  const vista: Vista = vistas.includes(v as Vista) ? (v as Vista) : "registro";
   // Fecha y hora del servidor en la zona de Perú: el reloj del cliente no decide.
   const hoy = hoyEn("America/Lima");
   const ahora = ahoraEn("America/Lima");
-  const repos = await reposIntervenciones();
   const registra = puede(actor.rol, "crear", "intervenciones");
-  const opciones = registra ? await opcionesIntervencion(actor, repos) : null;
-  if (opciones && !opciones.ok) throw opciones.error;
 
   return (
     <>
@@ -83,23 +83,13 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         icono={IconoIntervencion}
         color="var(--mod-intervenciones)"
         titulo="Registro de intervenciones"
-        descripcion="Inicio y cierre de intervenciones (formato F-40), reporte diario, Excel mensual y ranking de fallas."
+        descripcion="Reportes de intervención (formato F-40), V°B° del supervisor, reporte diario y Excel mensual."
         acciones={
-          opciones?.ok && (
-            <>
-              {puedeImportar(actor.rol) && <ModalImportar />}
-              <ModalIniciar
-                opciones={opciones.value}
-                ahora={ahora}
-                yo={{ rol: actor.rol, personaId: actor.personaId }}
-              />
-              <ModalF40
-                modo="registrar"
-                opciones={opciones.value}
-                ahora={ahora}
-                yo={{ rol: actor.rol, personaId: actor.personaId }}
-              />
-            </>
+          // Aparte: las opciones del formulario no frenan la lista ni los filtros.
+          registra && (
+            <Suspense fallback={null}>
+              <AccionesRegistro ahora={ahora} />
+            </Suspense>
           )
         }
       />
@@ -108,7 +98,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         aria-label="Vista"
         className="mb-6 inline-flex rounded-lg border border-border bg-surface p-1"
       >
-        {(Object.keys(VISTAS) as Vista[]).map((clave) => (
+        {vistas.map((clave) => (
           <Link
             key={clave}
             href={clave === "registro" ? "?" : `?vista=${clave}`}
@@ -126,7 +116,24 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
 
       {vista === "registro" && <Registro params={params} hoy={hoy} />}
       {vista === "validar" && <PorValidar hoy={hoy} />}
-      {vista === "ranking" && <Ranking params={params} hoy={hoy} />}
+      {vista === "observados" && <Observados hoy={hoy} />}
+    </>
+  );
+}
+
+async function AccionesRegistro({ ahora }: { ahora: string }) {
+  const actor = await exigirAccesoEnPagina({ accion: "leer", recurso: "intervenciones" });
+  const opciones = await opcionesIntervencion(actor, await reposIntervenciones());
+  if (!opciones.ok) throw opciones.error;
+  return (
+    <>
+      {puedeImportar(actor.rol) && <ModalImportar />}
+      <ModalF40
+        modo="registrar"
+        opciones={opciones.value}
+        ahora={ahora}
+        yo={{ rol: actor.rol, personaId: actor.personaId }}
+      />
     </>
   );
 }
@@ -146,13 +153,13 @@ async function PorValidar({ hoy }: { hoy: string }) {
     await reposIntervenciones(),
   );
   if (!r.ok) throw r.error;
-  const filas = r.value.filter((p) => p.vbEstado === "PENDIENTE" || p.vbEstado === "OBSERVADO");
+  const filas = r.value.filter((p) => p.vbEstado === "PENDIENTE");
   const mias = filas.filter((p) => puedeValidar(actor, p));
   return (
     <section className={`${tarjeta} overflow-hidden`}>
       <p className="px-5 py-3 text-sm text-muted sm:px-6">
         {mias.length} {mias.length === 1 ? "reporte espera" : "reportes esperan"} tu V°B° ·{" "}
-        {filas.length - mias.length} pendientes u observados de otros.
+        {filas.length - mias.length} pendientes de otros.
       </p>
       {filas.length === 0 ? (
         <p className="px-5 py-12 text-center text-sm text-muted">No hay reportes pendientes de V°B°.</p>
@@ -161,8 +168,8 @@ async function PorValidar({ hoy }: { hoy: string }) {
           <table className="w-full min-w-[44rem] text-sm">
             <thead className="bg-surface-2/70 text-left">
               <tr>
-                {["N°", "Equipo", "Motivo", "Salida", "Responsable", "Supervisor", "V°B°"].map((t) => (
-                  <th key={t} className={th}>
+                {["N°", "Equipo", "Motivo", "Salida", "Responsable", "Supervisor", "V°B°", ""].map((t, i) => (
+                  <th key={i} className={th}>
                     {t}
                   </th>
                 ))}
@@ -187,7 +194,14 @@ async function PorValidar({ hoy }: { hoy: string }) {
                         {VB[p.vbEstado].texto}
                       </span>
                     )}
-                    {puedeValidar(actor, p) && <span className="ml-2 text-xs font-semibold text-primary">Te toca</span>}
+                  </td>
+                  <td className={td}>
+                    {puedeValidar(actor, p) && (
+                      <span className="flex gap-2">
+                        <ModalVb intervencion={p} modo="aprobar" />
+                        <ModalVb intervencion={p} modo="observar" />
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -478,88 +492,71 @@ function Tarjeta({ p, valida }: { p: Intervencion; valida?: boolean }) {
         <p className="text-xs text-bad">Observado: {p.vbNota} — corrígelo con Editar.</p>
       )}
       {valida && (
-        <Link href={`/intervenciones/${p.id}`} className={`${boton.primario} self-start`}>
-          Dar V°B°
-        </Link>
+        <span className="flex gap-2">
+          <ModalVb intervencion={p} modo="aprobar" />
+          <ModalVb intervencion={p} modo="observar" />
+        </span>
       )}
     </li>
   );
 }
 
-async function Ranking({ params, hoy }: { params: Params; hoy: string }) {
-  const actor = await exigirAccesoEnPagina({
-    accion: "leer",
-    recurso: "intervenciones",
-  });
-  const d = fechaUrl.safeParse(uno(params.desde));
-  const h = fechaUrl.safeParse(uno(params.hasta));
-  const hasta = h.success && h.data <= hoy ? h.data : hoy;
-  const desde = d.success && d.data <= hasta ? d.data : `${hoy.slice(0, 7)}-01`;
-  const r = await rankingIntervenciones(actor, { desde, hasta }, await reposIntervenciones());
+// Reportes observados por el supervisor: quien lo registró (o su responsable) lo corrige y vuelve a «Por validar».
+async function Observados({ hoy }: { hoy: string }) {
+  const actor = await exigirAccesoEnPagina({ accion: "leer", recurso: "intervenciones" });
+  const r = await reporteIntervenciones(
+    actor,
+    { desde: sumarDias(hoy, -365), hasta: hoy },
+    await reposIntervenciones(),
+  );
+  if (!r.ok) throw r.error;
+  const filas = r.value.filter((p) => p.vbEstado === "OBSERVADO");
   return (
     <section className={`${tarjeta} overflow-hidden`}>
-      <form
-        className="flex flex-wrap items-end gap-2 border-b border-border px-5 py-4 sm:px-6"
-        role="search"
-      >
-        <input type="hidden" name="vista" value="ranking" />
-        <label className="text-xs text-muted">
-          Desde
-          <input
-            name="desde"
-            type="date"
-            max={hoy}
-            defaultValue={desde}
-            className={`${campo} mt-1`}
-          />
-        </label>
-        <label className="text-xs text-muted">
-          Hasta
-          <input
-            name="hasta"
-            type="date"
-            max={hoy}
-            defaultValue={hasta}
-            className={`${campo} mt-1`}
-          />
-        </label>
-        <button type="submit" className={boton.secundario}>
-          Ver
-        </button>
-        <p className="ml-auto self-center text-xs text-muted">
-          Paradas no planificadas (MCI y otras). Máximo un año.
-        </p>
-      </form>
-      {!r.ok ? (
-        <p className="px-5 py-12 text-center text-sm text-bad">
-          El periodo no es válido: máximo 366 días.
-        </p>
-      ) : r.value.length === 0 ? (
-        <p className="px-5 py-12 text-center text-sm text-muted">
-          Ninguna parada no planificada en el periodo.
-        </p>
+      <p className="px-5 py-3 text-sm text-muted sm:px-6">
+        {filas.length} {filas.length === 1 ? "reporte observado" : "reportes observados"}. Corrígelos según la
+        observación y guarda: vuelven al supervisor como pendientes.
+      </p>
+      {filas.length === 0 ? (
+        <p className="px-5 py-12 text-center text-sm text-muted">No hay reportes observados.</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead className="bg-surface-2/70 text-left">
-            <tr>
-              {["#", "Equipo", "Fallas", "Horas paradas"].map((t) => (
-                <th key={t} className={th}>
-                  {t}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {r.value.map((f, i) => (
-              <tr key={f.equipoId}>
-                <td className={`${td} font-mono text-muted`}>{i + 1}</td>
-                <td className={`${td} font-mono font-semibold`}>{f.equipo}</td>
-                <td className={`${td} tabular-nums`}>{f.fallas}</td>
-                <td className={`${td} tabular-nums`}>{nf.format(f.horas)}</td>
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full min-w-[48rem] text-sm">
+            <thead className="bg-surface-2/70 text-left">
+              <tr>
+                {["N°", "Equipo", "Motivo", "Salida", "Responsable", "Supervisor", "Observación", ""].map((t, i) => (
+                  <th key={i} className={th}>
+                    {t}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filas.map((p) => (
+                <tr key={p.id} className="hover:bg-surface-2/50">
+                  <td className={td}>
+                    <Link href={`/intervenciones/${p.id}`} className="font-mono font-semibold hover:text-primary">
+                      {p.codigo}
+                    </Link>
+                  </td>
+                  <td className={`${td} font-mono text-[12px]`}>{p.equipo}</td>
+                  <td className={td}>{p.motivoCodigo}</td>
+                  <td className={`${td} tabular-nums`}>{p.fin?.replace("T", " ") ?? "—"}</td>
+                  <td className={`${td} max-w-40 truncate`}>{p.responsable}</td>
+                  <td className={`${td} max-w-40 truncate`}>{p.supervisor ?? "—"}</td>
+                  <td className={`${td} max-w-64 text-bad`}>{p.vbNota ?? "—"}</td>
+                  <td className={td}>
+                    {puedeCorregir(actor, p) && (
+                      <Link href={`/intervenciones/${p.id}`} className={boton.primario}>
+                        Corregir
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

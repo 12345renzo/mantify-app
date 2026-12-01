@@ -40,9 +40,9 @@ begin
   insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Mantenimiento', 'PARADA') returning id into apar;
   insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Logística', 'DEMORA') returning id into adem;
   v_d := jsonb_build_object('fin', h3, 'horometro_fin', 103, 'horas_reales', 1.5, 'tipo_parada', 'NO_PLANIFICADA', 'motivo_id', mci,
-    'lugar_id', lug, 'frente_id', fre, 'area_parada_id', apar, 'area_demora_id', adem, 'supervisor_id', s1,
+    'lugar', 'Campo', 'frente', 'Lomadas 4', 'area_parada', 'Mantenimiento', 'area_demora', 'Logística', 'supervisor_id', s1,
     'sistemas', jsonb_build_array(jsonb_build_object('sistema_id', sis), jsonb_build_object('otro', 'Bomba de agua')),
-    'tareas', jsonb_build_array(jsonb_build_object('descripcion', 'Cambio de manguera', 'tecnico', 'Tec Uno', 'hh', 1.5),
+    'tareas', jsonb_build_array(jsonb_build_object('descripcion', 'Cambio de manguera'),
       jsonb_build_object('descripcion', 'Prueba de fugas')),
     'materiales', jsonb_build_array(jsonb_build_object('material', 'Manguera 1/2', 'cantidad', 2, 'unidad', 'UND')),
     'observaciones', 'Revisar abrazaderas', 'turno', 'DIA');
@@ -64,6 +64,13 @@ begin
   begin perform public.cerrar_intervencion(i1, v_d || jsonb_build_object('motivo_id', otros), '{}', false, gen_random_uuid());
     v_res := v_res || '1d FALLO; ';
   exception when check_violation then v_res := v_res || format('1d ok %s; ', sqlerrm); end;
+  -- 1e. S2 no tiene firma: no se le puede asignar el V°B°. 1f. Lugar vacío no pasa.
+  begin perform public.cerrar_intervencion(i1, v_d || jsonb_build_object('supervisor_id', s2), '{}', false, gen_random_uuid());
+    v_res := v_res || '1e FALLO; ';
+  exception when check_violation then v_res := v_res || format('1e ok %s; ', sqlerrm); end;
+  begin perform public.cerrar_intervencion(i1, v_d || jsonb_build_object('lugar', '  '), '{}', false, gen_random_uuid());
+    v_res := v_res || '1f FALLO; ';
+  exception when check_violation then v_res := v_res || format('1f ok %s; ', sqlerrm); end;
   perform public.cerrar_intervencion(i1, v_d, '{}', false, k);
   perform public.cerrar_intervencion(i1, v_d, '{}', false, k); -- reintento con la misma clave: no hace nada
   execute 'reset role';
@@ -75,6 +82,11 @@ begin
     (select count(*) from public.intervencion_firmas where intervencion_id = i1 and vigente and tipo = 'RESPONSABLE'),
     (select count(*) from public.intervencion_historial_vb where intervencion_id = i1));
 
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated","session_id":"%s"}', t1, (select id from auth.sessions where user_id = t1)), true);
+  execute 'set local role authenticated';
+  v_res := v_res || format('1g reporte=%s (Campo|Lomadas 4|Mantenimiento|Logística); ', (select concat_ws('|', r.lugar, r.frente, r.area_parada, r.area_demora)
+    from public.intervenciones_reporte(null, null, false, i1) r));
+  execute 'reset role';
   -- 2. V°B°: S2 (no asignado) no; T1 (técnico) no; S1 sin nota no observa; S1 observa.
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated","session_id":"%s"}', s2, (select id from auth.sessions where user_id = s2)), true);
   execute 'set local role authenticated';
@@ -93,8 +105,8 @@ begin
   exception when check_violation then v_res := v_res || '2c ok nota obligatoria; '; end;
   begin perform public.editar_intervencion(i1, v_d, '{}', '{}', 1, false, gen_random_uuid()); v_res := v_res || '2d FALLO; ';
   exception when insufficient_privilege then v_res := v_res || '2d ok s1 no edita; '; end;
-  v_res := v_res || format('2e s1 detalle sistemas=%s firmas=%s (2 1); ', jsonb_array_length(public.intervencion_detalle(i1)->'sistemas'),
-    jsonb_array_length(public.intervencion_detalle(i1)->'firmas'));
+  v_res := v_res || format('2e s1 detalle sistemas=%s firmas=%s lugar=%s (2 1 Campo); ', jsonb_array_length(public.intervencion_detalle(i1)->'sistemas'),
+    jsonb_array_length(public.intervencion_detalle(i1)->'firmas'), public.intervencion_detalle(i1)->>'lugar');
   perform public.dar_vb_intervencion(i1, false, 'Falta la foto del sello', gen_random_uuid());
   execute 'reset role';
   v_res := v_res || format('2 vb=%s nota=%s (OBSERVADO Falta la foto del sello); ', (select vb_estado from public.intervenciones where id = i1),

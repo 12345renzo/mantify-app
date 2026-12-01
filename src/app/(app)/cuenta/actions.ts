@@ -3,8 +3,7 @@
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import { cambiarClave } from "@/modules/identidad/application/cambiar-clave";
-import { cambiarClaveSchema } from "@/modules/identidad/application/esquemas";
-import { reposIdentidad } from "@/modules/identidad/infrastructure";
+import { cambiarClaveSchema } from "@/modules/identidad/application/esquemas";import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { mensajeError } from "../mensajes";
 
 export type EstadoClave = {

@@ -1,22 +1,37 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconoCandado, IconoFirma, IconoSalir } from "@/shared/ui/iconos";
+import {
+  IconoCandado,
+  IconoEmpresa,
+  IconoFirma,
+  IconoPersonas,
+  IconoSalir,
+} from "@/shared/ui/iconos";
 import { cerrarSesion } from "../(publico)/login/actions";
 import { ModalClave } from "./cuenta/formulario-clave";
-import { PanelFirma } from "./trabajos/modal-firma";
+import type { MiFicha } from "@/modules/identidad/application/consultas";
+import { ModalFicha } from "./cuenta/modal-ficha";
+import { PanelFirma, precargarFirma } from "./trabajos/modal-firma";
 
 // `rol` llega ya como texto para mostrar ("Planificador"). `firma`: quien cierra o valida trabajos.
 export function MenuPerfil({
   email,
   rol,
   firma,
+  empresa,
+  datos,
 }: {
   email: string;
   rol: string;
   firma: boolean;
+  // Solo el planificador ve «Ver empresa».
+  empresa: boolean;
+  // Datos de «Ver perfil» / «Ver empresa», pedidos por el layout al cargar.
+  datos: Promise<MiFicha | null>;
 }) {
   const [abierto, setAbierto] = useState(false);
+  const [ficha, setFicha] = useState<"perfil" | "empresa" | null>(null);
   const [claveAbierta, setClaveAbierta] = useState(false);
   const [firmaAbierta, setFirmaAbierta] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
@@ -41,7 +56,11 @@ export function MenuPerfil({
     <div ref={caja} className="relative">
       <button
         type="button"
-        onClick={() => setAbierto((v) => !v)}
+        onClick={() => {
+          // Adelanta la carga de la firma: al hacer clic en «Mi firma» ya suele estar lista.
+          if (!abierto && firma) precargarFirma().catch(() => {});
+          setAbierto((v) => !v);
+        }}
         aria-expanded={abierto}
         aria-haspopup="menu"
         className={`flex items-center gap-2.5 rounded-full border py-1 pr-2.5 pl-1 transition-colors ${
@@ -110,6 +129,30 @@ export function MenuPerfil({
               </span>
               Cambiar contraseña
             </button>
+            {(empresa
+              ? (["perfil", "empresa"] as const)
+              : (["perfil"] as const)
+            ).map((q) => (
+              <button
+                key={q}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAbierto(false);
+                  setFicha(q);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-fg transition-colors hover:bg-surface-2"
+              >
+                <span className="grid size-7 place-items-center rounded-lg bg-surface-2 text-muted ring-1 ring-inset ring-border/70">
+                  {q === "perfil" ? (
+                    <IconoPersonas width={15} height={15} />
+                  ) : (
+                    <IconoEmpresa width={15} height={15} />
+                  )}
+                </span>
+                {q === "perfil" ? "Ver perfil" : "Ver empresa"}
+              </button>
+            ))}
             {firma && (
               <button
                 type="button"
@@ -151,6 +194,13 @@ export function MenuPerfil({
           onCerrar={() => setFirmaAbierta(false)}
         />
       )}
+      <ModalFicha
+        que={ficha}
+        onCerrar={() => setFicha(null)}
+        email={email}
+        rol={rol}
+        datos={datos}
+      />
     </div>
   );
 }

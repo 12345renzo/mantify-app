@@ -20,7 +20,10 @@ type Fila = {
 
 // Sin mayúsculas ni tildes: "Hidráulico" y "hidraulico" coinciden.
 export const normalizar = (t: string) =>
-  t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  t
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 
 export function filtrar<T extends Fila>(
   filas: T[],
@@ -55,13 +58,19 @@ export function resumen(filas: Fila[]) {
   const horas = cerradas.reduce((s, p) => s + (p.duracionHoras ?? 0), 0);
   const porMotivo = new Map<string, number>();
   for (const p of cerradas) {
-    porMotivo.set(p.motivoCodigo, (porMotivo.get(p.motivoCodigo) ?? 0) + (p.duracionHoras ?? 0));
+    porMotivo.set(
+      p.motivoCodigo,
+      (porMotivo.get(p.motivoCodigo) ?? 0) + (p.duracionHoras ?? 0),
+    );
   }
   return {
     cantidad: cerradas.length,
     horas: Math.round(horas * 100) / 100,
     planificadas: cerradas.length
-      ? Math.round((cerradas.filter((p) => p.esPlanificado).length / cerradas.length) * 100)
+      ? Math.round(
+          (cerradas.filter((p) => p.esPlanificado).length / cerradas.length) *
+            100,
+        )
       : 0,
     porMotivo: [...porMotivo]
       .map(([motivo, h]) => ({ motivo, horas: Math.round(h * 100) / 100 }))
@@ -72,12 +81,13 @@ export function resumen(filas: Fila[]) {
 // Los últimos 7 días (hoy al final) con cuántas intervenciones empezaron cada día.
 export function tiraSemana(filas: Fila[], hoy: FechaISO) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i - 6));
-  return dias.map((dia) => ({ dia, n: filas.filter((p) => fechaDe(p.inicio) === dia).length }));
+  return dias.map((dia) => ({
+    dia,
+    n: filas.filter((p) => fechaDe(p.inicio) === dia).length,
+  }));
 }
 
-// Si hoy no hay registros, la pantalla salta al último día que tenga (o se queda en hoy).
-export function diaPorDefecto(filas: Fila[], hoy: FechaISO): FechaISO {
-  const dias = filas.map((p) => fechaDe(p.inicio)).filter((d) => d <= hoy);
-  if (dias.includes(hoy) || dias.length === 0) return hoy;
-  return dias.reduce((a, b) => (a > b ? a : b));
+// La lista abre siempre en el día de hoy (aunque hoy aún no haya registros).
+export function diaPorDefecto(_filas: Fila[], hoy: FechaISO): FechaISO {
+  return hoy;
 }

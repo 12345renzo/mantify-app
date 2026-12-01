@@ -1,4 +1,7 @@
 import { readSheet } from "read-excel-file/node";
+import sharp from "sharp";
+import { pdfF40 } from "@/modules/intervenciones/application/pdf-f40";
+import { armarVistaPrevia } from "@/modules/intervenciones/application/vista-previa";
 import { describe, expect, it } from "vitest";
 import { puede } from "@/modules/identidad/domain/permisos";
 import { diaPorDefecto, filtrar, resumen, tiraSemana } from "@/modules/intervenciones/domain/listado";
@@ -26,6 +29,7 @@ import {
   cerrarSchema,
   cerrarOtSchema,
   registrarSchema,
+  vistaPreviaSchema,
   iniciarSchema,
   type CerrarEntrada,
   type IniciarEntrada,
@@ -486,6 +490,7 @@ function repos(
       },
       obtener: async () => opciones.detalle ?? null,
       opciones: async () => ({
+        empresa: "Minera Sur",
         equipos: [
           {
             id: "eq",
@@ -513,7 +518,11 @@ function repos(
         supervisores: [],
         tiposGrasa: [],
       }),
+      motivo: async (_e, id) =>
+        id === "m-mci" ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false } : null,
       nombreEmpresa: async () => "Minera Sur",
+      urls: async () => ({}),
+      miFirma: async () => null,
       archivos: async () => new Map(),
     },
     intervenciones: {
@@ -525,7 +534,7 @@ function repos(
         llamadas.push(`cerrar:${confirmar}`);
         return ok(undefined);
       },
-      registrar: async () => ok({ id: UUID }),
+      registrar: async () => ok({ id: UUID, codigo: "ST-000001" }),
       editar: async () => ok(undefined),
       darVb: async (_id, aprobar) => {
         llamadas.push(`vb:${aprobar}`);
@@ -709,14 +718,14 @@ describe("casos de uso", () => {
       motivoId: UUID,
       motivoOtro: "",
       turno: "DIA",
-      lugarId: UUID,
-      frenteId: UUID,
-      areaParadaId: UUID,
-      areaDemoraId: UUID,
+      lugar: "Taller",
+      frente: "Frente Norte",
+      areaParada: "Mantenimiento",
+      areaDemora: "Logística",
       supervisorId: UUID,
       sistemas: [UUID],
       sistemaOtro: "",
-      tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+      tareas: [{ descripcion: "Cambio" }],
       materiales: [],
       observaciones: "",
       hallazgo: "",
@@ -929,14 +938,14 @@ describe("F-40: registrar, editar y V°B°", () => {
     motivoId: UUID,
     motivoOtro: "",
     turno: "DIA",
-    lugarId: UUID,
-    frenteId: UUID,
-    areaParadaId: UUID,
-    areaDemoraId: UUID,
+    lugar: "Taller",
+    frente: "Frente Norte",
+    areaParada: "Mantenimiento",
+    areaDemora: "Logística",
     supervisorId: UUID,
     sistemas: [UUID],
     sistemaOtro: "",
-    tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+    tareas: [{ descripcion: "Cambio" }],
     materiales: [],
     observaciones: "",
     hallazgo: "",
@@ -944,6 +953,44 @@ describe("F-40: registrar, editar y V°B°", () => {
     fotosMeta: [],
     clave: UUID,
   };
+
+  it("vista previa (navegador): supervisor sin firma la bloquea; con firma arma el PDF sin guardar nada", async () => {
+    const entrada = {
+      ...vistaPreviaSchema.parse({
+        ...f40,
+        equipoId: UUID,
+        inicio: "2026-11-19T08:00",
+        horometroInicio: "100",
+        responsableId: "",
+        responsableExterno: "Taller X",
+        quitarFotos: [],
+      }),
+      equipoId: "eq",
+      motivoId: "m-mci",
+      supervisorId: "u-sup",
+    };
+    const x = repos();
+    const base = await x.r.lector.opciones("e");
+    const contexto = (tieneFirma: boolean) => ({
+      opciones: { ...base, supervisores: [{ id: "u-sup", nombre: "Ana Supervisora", cargo: null, tieneFirma }] },
+      firmaPropia: null,
+      ahora: "2026-11-19T12:00",
+      nuevas: 0,
+    });
+    const r1 = armarVistaPrevia(entrada, contexto(false));
+    expect(r1.ok || r1.error).toBe("supervisor_sin_firma");
+    const r2 = armarVistaPrevia(entrada, contexto(true));
+    expect(r2.ok).toBe(true);
+    const pdf = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, "Minera Sur", new Map())) : "";
+    expect(pdf.startsWith("%PDF")).toBe(true);
+    expect(pdf).toContain("VISTA PREVIA");
+    expect(pdf).toContain("Frente Norte");
+    expect(r2.ok && r2.value.responsable).toBe("Taller X");
+    // Revisa lo mismo que Guardar sin ir a la base: salida antes de la parada, horas de más.
+    expect(armarVistaPrevia({ ...entrada, fin: "2026-11-19T07:00" }, contexto(true))).toEqual({ ok: false, error: "salida_antes" });
+    expect(armarVistaPrevia({ ...entrada, horasReales: 99 }, contexto(true))).toEqual({ ok: false, error: "horas_reales" });
+    expect(x.llamadas).toEqual([]);
+  });
 
   it("registrar: el tiempo real no supera el de las fechas; sin sistema ni tarea no pasa el formulario", async () => {
     const entrada = {
@@ -1031,6 +1078,18 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
     expect(pdf).toContain("/Count 2");
   });
 
+  it("las fotos WebP (las que sube el navegador) salen en el PDF pasadas a JPEG", async () => {
+    const webp = new Uint8Array(
+      await sharp({ create: { width: 40, height: 30, channels: 3, background: "#c33" } }).webp().toBuffer(),
+    );
+    const { r } = repos({ detalle: { ...aprobada, firmas: [] } });
+    r.lector.archivos = async (rutas) => new Map(rutas.map((x) => [x, webp]));
+    const x = await exportarF40(actor("GERENTE"), UUID, r);
+    const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
+    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(1);
+    expect(pdf).toContain("/DCTDecode");
+  });
+
   it("abierta no tiene PDF; sin la firma en el almacenamiento sale el aviso", async () => {
     const abiertaF40 = { ...aprobada, estado: "ABIERTA" as const };
     const a = await exportarF40(actor("GERENTE"), UUID, repos({ detalle: abiertaF40 }).r);
@@ -1072,7 +1131,7 @@ describe("lista: búsqueda, chips, tira y resumen", () => {
       { dia: "2026-11-18", n: 1 },
       { dia: "2026-11-19", n: 0 },
     ]);
-    expect(diaPorDefecto(filas, "2026-11-19")).toBe("2026-11-18");
+    expect(diaPorDefecto(filas, "2026-11-19")).toBe("2026-11-19");
     expect(diaPorDefecto(filas, "2026-11-17")).toBe("2026-11-17");
     expect(diaPorDefecto([], "2026-11-19")).toBe("2026-11-19");
   });
@@ -1092,14 +1151,14 @@ describe("cierre de OT con reporte completo", () => {
     motivoId: UUID,
     motivoOtro: "",
     turno: "DIA",
-    lugarId: UUID,
-    frenteId: UUID,
-    areaParadaId: UUID,
-    areaDemoraId: UUID,
+    lugar: "Taller",
+    frente: "Frente Norte",
+    areaParada: "Mantenimiento",
+    areaDemora: "Logística",
     supervisorId: UUID,
     sistemas: [UUID],
     sistemaOtro: "",
-    tareas: [{ descripcion: "Cambio", tecnico: "", hh: "" }],
+    tareas: [{ descripcion: "Cambio" }],
     materiales: [],
     observaciones: "",
     hallazgo: "",
