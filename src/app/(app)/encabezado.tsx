@@ -1,3 +1,4 @@
+import { IconoCargando } from "@/shared/ui/iconos";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 
 export function Encabezado({
@@ -62,16 +63,38 @@ export function Encabezado({
   );
 }
 
-export function Esqueleto({ alto = "h-40" }: { alto?: string }) {
+// Con `cargando`, además del bloque gris sale un indicador girando con ese texto.
+export function Esqueleto({
+  alto = "h-40",
+  cargando,
+}: {
+  alto?: string;
+  cargando?: string;
+}) {
   return (
     <div
-      className={`${alto} relative animate-pulse overflow-hidden rounded-[var(--radius-panel)] border border-border bg-surface-2/80`}
+      className={`${alto} relative overflow-hidden rounded-[var(--radius-panel)] border border-border bg-surface-2/80`}
       aria-busy="true"
     >
+      <span className="absolute inset-0 animate-pulse bg-surface-3/50" />
       <span
         className="absolute inset-x-0 top-0 h-px bg-white/50 dark:bg-white/[0.06]"
         aria-hidden="true"
       />
+      {cargando && (
+        <span
+          role="status"
+          className="absolute inset-0 flex items-center justify-center gap-2.5 text-sm font-medium text-muted"
+        >
+          <IconoCargando
+            width={20}
+            height={20}
+            className="animate-spin text-primary"
+            aria-hidden="true"
+          />
+          {cargando}
+        </span>
+      )}
     </div>
   );
 }

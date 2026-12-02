@@ -27,7 +27,6 @@ export type EquipoDetalle = EquipoFila & {
   ubicacionId: string | null;
   numeroSerie: string | null;
   idExterno: string | null;
-  requiereEngrase: boolean;
   version: number;
   creadoEn: string;
 };
@@ -53,11 +52,8 @@ export type EquipoParaLectura = {
 };
 
 export interface LectorEquipos {
-  // inactivos = DESMOVILIZADO. La búsqueda ya llega saneada.
-  listar(
-    empresaId: string,
-    filtro: { inactivos: boolean; buscar: string | null },
-  ): Promise<EquipoFila[]>;
+  // Todos los no eliminados de la empresa del usuario (RLS), activos e inactivos.
+  listar(): Promise<EquipoFila[]>;
   obtener(id: string): Promise<EquipoDetalle | null>;
   lecturas(equipoId: string): Promise<Lectura[]>;
 }

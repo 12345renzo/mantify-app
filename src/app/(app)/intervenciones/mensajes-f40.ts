@@ -39,8 +39,6 @@ export const MENSAJES: Record<string, string> = {
   nota_obligatoria: "Escribe qué debe corregir (mínimo 5 caracteres).",
   analisis_obligatorio:
     "En correctivos (MCI / MCP) el análisis de falla es obligatorio: escribe el síntoma y marca la causa raíz.",
-  equipo_sin_engrase:
-    "Este equipo no aplica a engrase: cambia el motivo o quita el bloque de engrase.",
   grasa_no_valida: "Elige un tipo de grasa activo.",
   sin_puntos:
     "El equipo no tiene puntos de engrase configurados (Engrase → plan del equipo).",

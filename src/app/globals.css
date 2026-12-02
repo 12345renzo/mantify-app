@@ -297,6 +297,18 @@ h3 {
  * Van en la capa components para que cualquier utilidad de Tailwind
  * (por ejemplo `fixed` o `bg-*`) pueda sobrescribirlas sin pelear.
  */
+/* Safari dibuja el <select> nativo con su propio alto y brillo e ignora el padding: se iguala a los
+   demás campos con una flecha propia. La lista de opciones sigue siendo la nativa de cada sistema.
+   Fuera de @layer a propósito: así el px-* de los campos no tapa el espacio de la flecha. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238ba79b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1.1rem;
+  padding-right: 2.5rem;
+}
+
 @layer components {
   .reticula {
     background-image:

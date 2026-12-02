@@ -1,24 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
+import { COLUMNAS_PLANTILLA } from "@/modules/equipos/domain/importacion";
 import { boton, campo } from "@/shared/ui/estilos";
+import { avisar } from "@/shared/ui/avisos";
+import { IconoDescargar } from "@/shared/ui/iconos";
 import { useModal } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
 import { importarAction, type EstadoImportacion } from "./actions";
-
-const COLUMNAS: [string, string][] = [
-  ["CODIGO", "Obligatoria. Si ya existe, el equipo se actualiza."],
-  [
-    "CATEGORIA o FLOTA",
-    "Obligatoria. Nombre o nombre de flota de la categoría.",
-  ],
-  ["UBICACION", "Opcional. Nombre de una ubicación activa."],
-  ["MARCA, MODELO, SERIE", "Opcionales."],
-  ["HOROMETRO", "Opcional. Número; no puede ser menor que el actual."],
-  ["ESTADO", "Opcional. Operativo, Inoperativo o En mantenimiento."],
-  ["ID_EXTERNO", "Opcional. Código en otro sistema."],
-];
 
 export function ModalImportar() {
   const router = useRouter();
@@ -95,7 +85,12 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
         )}
         <button
           type="button"
-          onClick={onCerrar}
+          onClick={() => {
+            avisar(
+              `Importación terminada: ${creados} creados, ${actualizados} actualizados${errores.length ? `, ${errores.length} con error` : ""}.`,
+            );
+            onCerrar();
+          }}
           className={`${boton.primario} self-end`}
         >
           Listo
@@ -106,13 +101,42 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
 
   return (
     <form action={enviar}>
-      <div className="flex flex-col gap-5 p-6">
-        <div>
-          <label htmlFor="archivo" className="mb-1.5 block text-sm font-medium">
-            Archivo .xlsx{" "}
-            <span className="font-normal text-muted">
-              (máx. 2 MB, 1000 equipos)
-            </span>
+      <ol className="flex flex-col gap-5 p-6">
+        <Paso n={1} titulo="Descarga el formato">
+          <p className="mb-3 text-sm text-muted">
+            Un Excel con las columnas listas y, en otras hojas, las categorías y
+            ubicaciones de tu empresa para copiar sus nombres.
+          </p>
+          <a
+            href="/api/equipos/plantilla"
+            download
+            className={`${boton.secundario} inline-flex`}
+          >
+            <IconoDescargar width={18} height={18} />
+            Descargar formato
+          </a>
+        </Paso>
+        <Paso n={2} titulo="Llena la hoja «Equipos»">
+          <p className="text-sm text-muted">
+            Una fila por equipo, sin cambiar la primera fila.
+          </p>
+          <details className="group mt-2 text-sm">
+            <summary className="cursor-pointer font-medium text-primary select-none">
+              Qué va en cada columna
+            </summary>
+            <dl className="mt-2 grid gap-x-4 gap-y-1.5 rounded-lg bg-surface-2 p-3 sm:grid-cols-[auto_1fr]">
+              {COLUMNAS_PLANTILLA.map(([col, ayuda]) => (
+                <div key={col} className="contents">
+                  <dt className="font-mono text-xs font-semibold">{col}</dt>
+                  <dd className="text-muted">{ayuda}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </Paso>
+        <Paso n={3} titulo="Súbelo">
+          <label htmlFor="archivo" className="mb-1.5 block text-sm text-muted">
+            Archivo .xlsx (máx. 2 MB, 1000 equipos)
           </label>
           <input
             id="archivo"
@@ -120,29 +144,22 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
             type="file"
             required
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            aria-invalid={estado.error ? true : undefined}
+            aria-describedby={estado.error ? "archivo-error" : undefined}
             className={`${campo} file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm file:font-medium`}
           />
-        </div>
-        <div className="rounded-lg bg-surface-2 p-4 text-sm">
-          <p className="font-medium">
-            Primera fila: encabezados. Columnas que se leen:
-          </p>
-          <dl className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr]">
-            {COLUMNAS.map(([col, ayuda]) => (
-              <div key={col} className="contents">
-                <dt className="font-mono text-xs font-semibold">{col}</dt>
-                <dd className="text-muted">{ayuda}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
+          {estado.error && (
+            <p
+              id="archivo-error"
+              className="mt-1.5 text-sm text-bad"
+              aria-live="polite"
+            >
+              {estado.error}
+            </p>
+          )}
+        </Paso>
+      </ol>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-        {estado.error && (
-          <p className="mr-auto text-sm text-bad" aria-live="polite">
-            {estado.error}
-          </p>
-        )}
         <button type="button" onClick={onCerrar} className={boton.secundario}>
           Cancelar
         </button>
@@ -170,5 +187,27 @@ function Cifra({
       </p>
       <p className="text-sm text-muted">{texto}</p>
     </div>
+  );
+}
+
+function Paso({
+  n,
+  titulo,
+  children,
+}: {
+  n: number;
+  titulo: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex gap-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft font-mono text-sm font-semibold text-primary">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <p className="mb-1 text-sm font-semibold">{titulo}</p>
+        {children}
+      </div>
+    </li>
   );
 }

@@ -1,5 +1,6 @@
 import {
   CODIGO_VALIDO,
+  ESTADOS_OPERATIVOS,
   normalizarCodigo,
   type EstadoOperativo,
 } from "./equipo";
@@ -23,6 +24,28 @@ export function pareceXlsx(bytes: Uint8Array): boolean {
     bytes[3] === 0x04
   );
 }
+
+// Encabezados de la plantilla: los mismos nombres que reconoce leerEncabezados.
+export const COLUMNAS_PLANTILLA: [string, string][] = [
+  [
+    "CODIGO",
+    "Obligatoria. Código único del equipo. Si ya existe, el equipo se actualiza.",
+  ],
+  ["CATEGORIA", "Obligatoria. Copia un nombre de la hoja «Categorías»."],
+  ["UBICACION", "Opcional. Copia un nombre de la hoja «Ubicaciones»."],
+  ["MARCA", "Opcional."],
+  ["MODELO", "Opcional."],
+  ["SERIE", "Opcional. Número de serie."],
+  [
+    "HOROMETRO",
+    "Opcional. Número con punto decimal (ej. 1500.5); no puede ser menor que el actual.",
+  ],
+  [
+    "ESTADO",
+    `Opcional. ${Object.values(ESTADOS_OPERATIVOS).join(", ")}. Si se deja vacío: Operativo.`,
+  ],
+  ["ID_EXTERNO", "Opcional. Código del equipo en otro sistema."],
+];
 
 type Campo =
   | "codigo"

@@ -1,7 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useState,
+  type FormEvent,
+} from "react";
 import { avisar } from "./avisos";
 import { boton } from "./estilos";
 
@@ -75,4 +80,17 @@ export function PieFormulario({
       </button>
     </div>
   );
+}
+
+// React 19 reinicia un <form action> tras cada respuesta: un <select> vuelve a «Elige…» y el
+// reintento sale vacío. Con onSubmit={sinReinicio(enviar)} el formulario conserva lo elegido.
+export function sinReinicio(enviar: (fd: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(
+      e.currentTarget,
+      (e.nativeEvent as SubmitEvent).submitter,
+    );
+    startTransition(() => enviar(fd));
+  };
 }

@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import {
@@ -29,21 +28,21 @@ import { mensajeError } from "../mensajes";
 export type EstadoEquipo = {
   error?: string;
   exito?: string;
+  aviso?: boolean;
   errores?: Record<string, string | undefined>;
   valores?: Record<string, string>;
 };
 
 const CAMPOS = [
   "codigo",
-  "categoriaId",
-  "ubicacionId",
+  "categoria",
+  "ubicacion",
   "marca",
   "modelo",
   "numeroSerie",
   "idExterno",
   "estadoOperativo",
   "estadoMovilizacion",
-  "requiereEngrase",
 ];
 
 const valoresDe = (fd: FormData, campos: string[]) =>
@@ -57,20 +56,29 @@ const primerError = (e: z.ZodError) =>
     ]),
   );
 
-const errorEquipo = (e: DomainError) => ({
-  error: mensajeError(e, {
-    CONFLICT:
-      e.message === "otro lo cambió o no puede editarlo"
-        ? "Otra persona cambió este equipo. Cierra y vuelve a abrir para ver lo último."
-        : "Ya hay un equipo con ese código.",
-    VALIDATION:
-      "La categoría o la ubicación ya no es válida. Recarga la página.",
-  }),
-  errores:
-    e.code === "CONFLICT" && e.message !== "otro lo cambió o no puede editarlo"
-      ? { codigo: "Este código ya existe en tu flota." }
-      : undefined,
-});
+// Lo que se puede atribuir a un campo va debajo de ese campo; lo demás, al pie del modal.
+const errorEquipo = (e: DomainError): EstadoEquipo => {
+  if (
+    e.code === "CONFLICT" &&
+    e.message !== "otro lo cambió o no puede editarlo"
+  ) {
+    return { errores: { codigo: "Este código ya existe en tu flota." } };
+  }
+  if (e.code === "VALIDATION") {
+    return {
+      errores: {
+        categoria:
+          "No se pudo usar esta categoría. Elige otra o revisa el nombre.",
+      },
+    };
+  }
+  return {
+    error: mensajeError(e, {
+      CONFLICT:
+        "Otra persona cambió este equipo. Cierra y vuelve a abrir para ver lo último.",
+    }),
+  };
+};
 
 export async function crearEquipoAction(
   _previo: EstadoEquipo,
@@ -85,7 +93,12 @@ export async function crearEquipoAction(
     await reposEquipos(),
   );
   if (!r.ok) return { valores, ...errorEquipo(r.error) };
-  redirect(`/equipos/${r.value.id}`);
+  // Se queda en la lista: el modal se cierra, sale el aviso y la lista se actualiza.
+  refresh();
+  return {
+    exito: `Equipo ${datos.data.codigo} creado correctamente.`,
+    aviso: true,
+  };
 }
 
 export async function editarEquipoAction(
@@ -102,7 +115,10 @@ export async function editarEquipoAction(
   );
   if (!r.ok) return { valores, ...errorEquipo(r.error) };
   refresh();
-  return { exito: "Cambios guardados." };
+  return {
+    exito: `Equipo ${datos.data.codigo} actualizado correctamente.`,
+    aviso: true,
+  };
 }
 
 export async function movilizacionAction(
@@ -121,8 +137,9 @@ export async function movilizacionAction(
   return {
     exito:
       datos.data.estado === "DESMOVILIZADO"
-        ? "Equipo desmovilizado."
-        : "Equipo movilizado.",
+        ? "Equipo desmovilizado correctamente."
+        : "Equipo movilizado correctamente.",
+    aviso: true,
   };
 }
 
@@ -135,6 +152,14 @@ const MENSAJES_LECTURA: Record<string, string> = {
   "equipo desmovilizado":
     "El equipo está desmovilizado. Movilízalo para registrar lecturas.",
   "fecha futura": "La fecha no puede ser posterior a hoy.",
+};
+
+// Errores del caso de uso que se muestran debajo de su campo (los demás, al pie del modal).
+const CAMPO_LECTURA: Record<string, string> = {
+  "lectura menor que la actual": "valor",
+  "una corrección debe bajar el horómetro": "valor",
+  "la corrección exige motivo": "motivo",
+  "fecha futura": "fecha",
 };
 
 export async function lecturaAction(
@@ -156,6 +181,13 @@ export async function lecturaAction(
     await reposEquipos(),
   );
   if (!r.ok) {
+    const campo = CAMPO_LECTURA[r.error.message];
+    if (r.error.code === "VALIDATION" && campo) {
+      return {
+        valores,
+        errores: { [campo]: MENSAJES_LECTURA[r.error.message] },
+      };
+    }
     return {
       valores,
       error: mensajeError(r.error, {
@@ -169,8 +201,9 @@ export async function lecturaAction(
   refresh();
   return {
     exito: datos.data.esCorreccion
-      ? "Corrección registrada."
-      : "Lectura registrada.",
+      ? "Corrección del horómetro registrada correctamente."
+      : "Lectura registrada correctamente.",
+    aviso: true,
   };
 }
 

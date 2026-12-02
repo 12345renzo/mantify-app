@@ -24,10 +24,17 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Dónde empezó el clic. Safari (y otros) entregan el clic al elegir una opción de un <select>
+  // con el <dialog> como destino: sin esto se tomaba como clic en el fondo y la elección se perdía.
+  const inicio = useRef<EventTarget | null>(null);
   // Id propio: con un modal dentro de otro, cada uno anuncia su título.
   const idTitulo = useId();
   const salir = () => {
-    if (!confirmarSalida || window.confirm("¿Seguro que quieres salir? Se perderá lo que llenaste.")) onCerrar();
+    if (
+      !confirmarSalida ||
+      window.confirm("¿Seguro que quieres salir? Se perderá lo que llenaste.")
+    )
+      onCerrar();
   };
 
   useEffect(() => {
@@ -45,8 +52,14 @@ export function Modal({
         e.preventDefault();
         salir();
       }}
-      // Clic en el fondo oscuro (fuera de la caja) cierra.
-      onClick={(e) => e.target === e.currentTarget && salir()}
+      // Clic en el fondo oscuro (fuera de la caja) cierra: solo si también empezó ahí.
+      onPointerDown={(e) => {
+        inicio.current = e.target;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && inicio.current === e.currentTarget)
+          salir();
+      }}
       className={`m-auto max-h-[90dvh] ${ancho ? "w-[min(calc(100%-1.5rem),44rem)] lg:w-[min(calc(100%-3rem),72rem)]" : "w-[min(calc(100%-1.5rem),44rem)]"} overflow-hidden rounded-[1.25rem] border border-border bg-surface p-0 text-left text-fg shadow-[var(--shadow-pop)] backdrop:bg-[#0c100d]/55 backdrop:backdrop-blur-[3px]`}
     >
       {abierto && (
@@ -77,7 +90,9 @@ export function Modal({
               <IconoCerrar width={18} height={18} />
             </button>
           </div>
-          <div className="min-h-0 overflow-y-auto">{children}</div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            {children}
+          </div>
         </div>
       )}
     </dialog>

@@ -66,7 +66,11 @@ export async function reposReportes(actor: Actor): Promise<{
       },
       async ranking(periodo) {
         return valor(
-          await rankingIntervenciones(actor, periodo, await reposIntervenciones()),
+          await rankingIntervenciones(
+            actor,
+            periodo,
+            await reposIntervenciones(),
+          ),
         );
       },
     },
@@ -90,13 +94,11 @@ export function fuentesExcel(actor: Actor): FuentesExcel {
       return valor(await listarPreventivos(actor, await reposPreventivos()));
     },
     async equipos() {
-      const repos = await reposEquipos();
-      const [activos, inactivos] = await Promise.all(
-        [false, true].map(async (inactivos) =>
-          valor(await listarEquipos(actor, { inactivos, buscar: null }, repos)),
-        ),
-      );
-      return [...activos, ...inactivos];
+      const todos = valor(await listarEquipos(actor, await reposEquipos()));
+      const inactivo = (e: (typeof todos)[number]) =>
+        e.estadoMovilizacion === "DESMOVILIZADO";
+      // Mismo orden de siempre: activos y luego inactivos, cada grupo por código.
+      return [...todos.filter((e) => !inactivo(e)), ...todos.filter(inactivo)];
     },
     async engrase() {
       return valor(await listarEngrase(actor, await reposEngrase())).filas;

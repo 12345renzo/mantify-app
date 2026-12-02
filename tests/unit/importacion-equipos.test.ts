@@ -1,7 +1,10 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 import type { CatalogosRepositorio } from "@/modules/catalogos/application/repositorios";
-import { importarEquipos } from "@/modules/equipos/application/importar-equipos";
+import {
+  importarEquipos,
+  plantillaImportacion,
+} from "@/modules/equipos/application/importar-equipos";
 import type { EquiposRepositorio } from "@/modules/equipos/application/repositorios";
 import {
   limpiarCelda,
@@ -269,5 +272,69 @@ describe("importarEquipos", () => {
     );
     expect(!s.ok && s.error.code).toBe("FORBIDDEN");
     expect(leido).toBe(false);
+  });
+});
+
+describe("plantilla de importación", () => {
+  const planificador: Actor = {
+    id: "u1",
+    email: "p@a.pe",
+    rol: "PLANIFICADOR",
+    empresaId: "0190a1b2-0000-7000-8000-00000000000a",
+    personaId: null,
+    habilitado: true,
+    motivo: null,
+    debeCambiarClave: false,
+  };
+  const repoCatalogos = {
+    listar: async (cat: string) =>
+      cat === "categorias_equipo"
+        ? [
+            { id: CAT, activo: true, valores: { nombre: "Volquete" } },
+            { id: "x", activo: false, valores: { nombre: "Vieja" } },
+          ]
+        : [{ id: UBI, activo: true, valores: { nombre: "Lomadas 4" } }],
+  } as unknown as CatalogosRepositorio;
+
+  it("se descarga, se llena y el importador la lee: columnas y una fila válida", async () => {
+    const r = await plantillaImportacion(planificador, {
+      catalogos: repoCatalogos,
+    });
+    if (!r.ok) throw r.error;
+    // La primera hoja (la que lee el importador) solo trae los encabezados.
+    const hoja = await lectorExcel.leer(r.value.bytes);
+    if (!hoja.ok) throw hoja.error;
+    expect(hoja.value).toHaveLength(1);
+    // Se llena una fila con esos mismos encabezados y pasa la validación.
+    const fila = [
+      "EQ-09",
+      "Volquete",
+      "Lomadas 4",
+      "CAT",
+      "777",
+      "SN1",
+      1500,
+      "Operativo",
+      "X-9",
+    ];
+    const prep = prepararImportacion([hoja.value[0], fila], catalogos);
+    expect(prep.ok && prep.errores).toEqual([]);
+    expect(prep.ok && prep.validas[0].equipo).toMatchObject({
+      codigo: "EQ-09",
+      categoriaId: CAT,
+      ubicacionId: UBI,
+      numeroSerie: "SN1",
+      horometro: 1500,
+      estadoOperativo: "OPERATIVO",
+      idExterno: "X-9",
+    });
+  });
+
+  it("solo para quien puede crear equipos", async () => {
+    const r = await plantillaImportacion(
+      { ...planificador, rol: "SUPERVISOR" },
+      { catalogos: repoCatalogos },
+    );
+    expect(!r.ok && r.error.code).toBe("FORBIDDEN");
   });
 });

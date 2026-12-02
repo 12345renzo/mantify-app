@@ -78,6 +78,8 @@ export type Database = {
           id: string;
           nombre: string;
           tipo: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -89,6 +91,8 @@ export type Database = {
           id?: string;
           nombre: string;
           tipo: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -100,6 +104,8 @@ export type Database = {
           id?: string;
           nombre?: string;
           tipo?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -209,6 +215,7 @@ export type Database = {
           empresa_id: string;
           id: string;
           rol: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           archivo_id: string;
@@ -218,6 +225,7 @@ export type Database = {
           empresa_id: string;
           id?: string;
           rol: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           archivo_id?: string;
@@ -227,6 +235,7 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           rol?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -443,6 +452,8 @@ export type Database = {
           validado_en: string | null;
           validado_por: string | null;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -477,6 +488,8 @@ export type Database = {
           validado_en?: string | null;
           validado_por?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -511,6 +524,8 @@ export type Database = {
           validado_en?: string | null;
           validado_por?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -605,6 +620,8 @@ export type Database = {
           nombre_flota: string | null;
           orden: number | null;
           tipo_medidor: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -618,6 +635,8 @@ export type Database = {
           nombre_flota?: string | null;
           orden?: number | null;
           tipo_medidor: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -631,6 +650,8 @@ export type Database = {
           nombre_flota?: string | null;
           orden?: number | null;
           tipo_medidor?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -759,9 +780,10 @@ export type Database = {
           marca: string | null;
           modelo: string | null;
           numero_serie: string | null;
-          requiere_engrase: boolean;
           ubicacion_id: string | null;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -781,9 +803,10 @@ export type Database = {
           marca?: string | null;
           modelo?: string | null;
           numero_serie?: string | null;
-          requiere_engrase?: boolean;
           ubicacion_id?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -803,9 +826,10 @@ export type Database = {
           marca?: string | null;
           modelo?: string | null;
           numero_serie?: string | null;
-          requiere_engrase?: boolean;
           ubicacion_id?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -916,6 +940,7 @@ export type Database = {
           neumatico_id: string;
           posicion: string | null;
           tipo: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           clave?: string | null;
@@ -929,6 +954,7 @@ export type Database = {
           neumatico_id: string;
           posicion?: string | null;
           tipo: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           clave?: string | null;
@@ -942,6 +968,7 @@ export type Database = {
           neumatico_id?: string;
           posicion?: string | null;
           tipo?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -962,6 +989,7 @@ export type Database = {
           motivo_id: string | null;
           neumatico_id: string;
           posicion_id: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           cerrado_por?: string | null;
@@ -979,6 +1007,7 @@ export type Database = {
           motivo_id?: string | null;
           neumatico_id: string;
           posicion_id: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           cerrado_por?: string | null;
@@ -996,6 +1025,7 @@ export type Database = {
           motivo_id?: string | null;
           neumatico_id?: string;
           posicion_id?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -1012,6 +1042,7 @@ export type Database = {
           origen_id: string | null;
           origen_tipo: string;
           valor: number;
+          creado_por_persona: string | null;
         };
         Insert: {
           creado_en?: string;
@@ -1025,6 +1056,7 @@ export type Database = {
           origen_id?: string | null;
           origen_tipo: string;
           valor: number;
+          creado_por_persona?: string | null;
         };
         Update: {
           creado_en?: string;
@@ -1038,6 +1070,7 @@ export type Database = {
           origen_id?: string | null;
           origen_tipo?: string;
           valor?: number;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1183,6 +1216,8 @@ export type Database = {
           es_planificado: boolean | null;
           id: string;
           nombre: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1196,6 +1231,8 @@ export type Database = {
           es_planificado?: boolean | null;
           id?: string;
           nombre: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1209,6 +1246,8 @@ export type Database = {
           es_planificado?: boolean | null;
           id?: string;
           nombre?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1251,6 +1290,8 @@ export type Database = {
           empresa_id: string;
           id: string;
           nombre: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1261,6 +1302,8 @@ export type Database = {
           empresa_id: string;
           id?: string;
           nombre: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1271,6 +1314,8 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           nombre?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1322,6 +1367,8 @@ export type Database = {
           modelo: string | null;
           recapados: number;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -1341,6 +1388,8 @@ export type Database = {
           modelo?: string | null;
           recapados?: number;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -1360,6 +1409,8 @@ export type Database = {
           modelo?: string | null;
           recapados?: number;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -1373,6 +1424,8 @@ export type Database = {
           empresa_id: string;
           id: string;
           nombre: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1383,6 +1436,8 @@ export type Database = {
           empresa_id: string;
           id?: string;
           nombre: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1393,6 +1448,8 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           nombre?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1439,6 +1496,8 @@ export type Database = {
           id: string;
           responsable_id: string;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -1453,6 +1512,8 @@ export type Database = {
           id?: string;
           responsable_id: string;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -1467,6 +1528,8 @@ export type Database = {
           id?: string;
           responsable_id?: string;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1602,6 +1665,8 @@ export type Database = {
           empresa_id: string;
           equipo_id: string | null;
           id: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1617,6 +1682,8 @@ export type Database = {
           empresa_id: string;
           equipo_id?: string | null;
           id?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1632,6 +1699,8 @@ export type Database = {
           empresa_id?: string;
           equipo_id?: string | null;
           id?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -1652,6 +1721,7 @@ export type Database = {
           telefono: string | null;
           tipo_documento: string | null;
           tipo_vinculo: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -1669,6 +1739,7 @@ export type Database = {
           telefono?: string | null;
           tipo_documento?: string | null;
           tipo_vinculo?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -1686,6 +1757,7 @@ export type Database = {
           telefono?: string | null;
           tipo_documento?: string | null;
           tipo_vinculo?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1766,6 +1838,8 @@ export type Database = {
           equipo_id: string;
           id: string;
           tipo_grasa_id: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -1778,6 +1852,8 @@ export type Database = {
           equipo_id: string;
           id?: string;
           tipo_grasa_id: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -1790,6 +1866,8 @@ export type Database = {
           equipo_id?: string;
           id?: string;
           tipo_grasa_id?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -1806,6 +1884,8 @@ export type Database = {
           id: string;
           orden: number | null;
           plan: string | null;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1819,6 +1899,8 @@ export type Database = {
           id?: string;
           orden?: number | null;
           plan?: string | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1832,6 +1914,8 @@ export type Database = {
           id?: string;
           orden?: number | null;
           plan?: string | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1883,6 +1967,8 @@ export type Database = {
           layout: string;
           nombre: string;
           preset: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1895,6 +1981,8 @@ export type Database = {
           layout: string;
           nombre: string;
           preset: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1907,6 +1995,8 @@ export type Database = {
           layout?: string;
           nombre?: string;
           preset?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -1951,6 +2041,8 @@ export type Database = {
           empresa_id: string;
           id: string;
           orden: number | null;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -1963,6 +2055,8 @@ export type Database = {
           empresa_id: string;
           id?: string;
           orden?: number | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -1975,6 +2069,8 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           orden?: number | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2027,6 +2123,8 @@ export type Database = {
           equipo_id: string;
           id: string;
           orden: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -2040,6 +2138,8 @@ export type Database = {
           equipo_id: string;
           id?: string;
           orden?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -2053,6 +2153,8 @@ export type Database = {
           equipo_id?: string;
           id?: string;
           orden?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -2068,6 +2170,8 @@ export type Database = {
           equipo_id: string;
           id: string;
           orden: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -2080,6 +2184,8 @@ export type Database = {
           equipo_id: string;
           id?: string;
           orden?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -2092,6 +2198,8 @@ export type Database = {
           equipo_id?: string;
           id?: string;
           orden?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -2108,6 +2216,7 @@ export type Database = {
           id: string;
           observacion: string | null;
           tipo_grasa_id: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           clave: string;
@@ -2121,6 +2230,7 @@ export type Database = {
           id?: string;
           observacion?: string | null;
           tipo_grasa_id: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           clave?: string;
@@ -2134,6 +2244,7 @@ export type Database = {
           id?: string;
           observacion?: string | null;
           tipo_grasa_id?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -2260,6 +2371,7 @@ export type Database = {
           orden_trabajo_id: string;
           solicitado_por: string;
           unidad: string | null;
+          actualizado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -2275,6 +2387,7 @@ export type Database = {
           orden_trabajo_id: string;
           solicitado_por: string;
           unidad?: string | null;
+          actualizado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -2290,6 +2403,7 @@ export type Database = {
           orden_trabajo_id?: string;
           solicitado_por?: string;
           unidad?: string | null;
+          actualizado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2378,6 +2492,7 @@ export type Database = {
           fecha: string;
           horometro: number;
           id: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           clave: string;
@@ -2388,6 +2503,7 @@ export type Database = {
           fecha: string;
           horometro: number;
           id?: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           clave?: string;
@@ -2398,6 +2514,7 @@ export type Database = {
           fecha?: string;
           horometro?: number;
           id?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -2412,6 +2529,8 @@ export type Database = {
           id: string;
           nombre: string;
           orden: number | null;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -2423,6 +2542,8 @@ export type Database = {
           id?: string;
           nombre: string;
           orden?: number | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -2434,6 +2555,8 @@ export type Database = {
           id?: string;
           nombre?: string;
           orden?: number | null;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2476,6 +2599,8 @@ export type Database = {
           empresa_id: string;
           id: string;
           nombre: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -2486,6 +2611,8 @@ export type Database = {
           empresa_id: string;
           id?: string;
           nombre: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -2496,6 +2623,8 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           nombre?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2540,6 +2669,8 @@ export type Database = {
           nombre: string;
           orden: number | null;
           tipo: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           activo?: boolean;
@@ -2552,6 +2683,8 @@ export type Database = {
           nombre: string;
           orden?: number | null;
           tipo: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           activo?: boolean;
@@ -2564,6 +2697,8 @@ export type Database = {
           nombre?: string;
           orden?: number | null;
           tipo?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2609,6 +2744,7 @@ export type Database = {
           persona_id: string | null;
           rol: string;
           ultimo_acceso_en: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -2622,6 +2758,7 @@ export type Database = {
           persona_id?: string | null;
           rol: string;
           ultimo_acceso_en?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -2635,6 +2772,7 @@ export type Database = {
           persona_id?: string | null;
           rol?: string;
           ultimo_acceso_en?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [
           {
@@ -2741,6 +2879,7 @@ export type Database = {
           empresa_id: string;
           id: string;
           preventivo_id: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           archivo_id: string;
@@ -2749,6 +2888,7 @@ export type Database = {
           empresa_id: string;
           id?: string;
           preventivo_id: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           archivo_id?: string;
@@ -2757,6 +2897,7 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           preventivo_id?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -2931,6 +3072,8 @@ export type Database = {
           validado_en: string | null;
           validado_por: string | null;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -2964,6 +3107,8 @@ export type Database = {
           validado_en?: string | null;
           validado_por?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -2997,6 +3142,8 @@ export type Database = {
           validado_en?: string | null;
           validado_por?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -3008,6 +3155,7 @@ export type Database = {
           empresa_id: string;
           id: string;
           intervencion_id: string;
+          creado_por_persona: string | null;
         };
         Insert: {
           archivo_id: string;
@@ -3016,6 +3164,7 @@ export type Database = {
           empresa_id: string;
           id?: string;
           intervencion_id: string;
+          creado_por_persona?: string | null;
         };
         Update: {
           archivo_id?: string;
@@ -3024,6 +3173,7 @@ export type Database = {
           empresa_id?: string;
           id?: string;
           intervencion_id?: string;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -3060,6 +3210,8 @@ export type Database = {
           responsable_id: string | null;
           supervisor_id: string | null;
           version: number;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
         };
         Insert: {
           actualizado_en?: string;
@@ -3092,6 +3244,8 @@ export type Database = {
           responsable_id?: string | null;
           supervisor_id?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Update: {
           actualizado_en?: string;
@@ -3124,6 +3278,8 @@ export type Database = {
           responsable_id?: string | null;
           supervisor_id?: string | null;
           version?: number;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
         };
         Relationships: [];
       };
@@ -3341,6 +3497,10 @@ export type Database = {
       programar_preventivo: {
         Args: { p_clave: string; p_datos: Json };
         Returns: string;
+      };
+      resolver_catalogo_equipo: {
+        Args: { p_categoria: string; p_ubicacion: string };
+        Returns: Json;
       };
       reprogramar_preventivo: {
         Args: { p_clave: string; p_fecha: string; p_prev: string };

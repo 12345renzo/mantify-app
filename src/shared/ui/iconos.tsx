@@ -40,6 +40,8 @@ import {
   X,
   Zap,
   type LucideIcon,
+  Download,
+  LoaderCircle,
 } from "lucide-react";
 import type { SVGProps } from "react";
 
@@ -87,6 +89,8 @@ export const IconoSol = crear(Sun);
 export const IconoLuna = crear(Moon);
 export const IconoSalir = crear(LogOut);
 export const IconoMas = crear(Plus);
+export const IconoDescargar = crear(Download);
+export const IconoCargando = crear(LoaderCircle);
 export const IconoFlecha = crear(ArrowRight);
 export const IconoAtras = crear(ArrowLeft);
 export const IconoEscudo = crear(ShieldCheck);

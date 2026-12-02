@@ -19,7 +19,9 @@ async function redibujar(
     c.fillRect(0, 0, lienzo.width, lienzo.height);
     c.drawImage(bmp, 0, 0, lienzo.width, lienzo.height);
     bmp.close();
-    return await new Promise<Blob | null>((r) => lienzo.toBlob(r, tipo, calidad));
+    return await new Promise<Blob | null>((r) =>
+      lienzo.toBlob(r, tipo, calidad),
+    );
   } catch {
     return null;
   }
@@ -42,7 +44,10 @@ export async function comprimirImagen(
 }
 
 // Para armar un PDF en el navegador (solo incrusta JPEG o PNG): cualquier imagen → JPEG.
-export async function jpegParaPdf(imagen: Blob, lado = 1600): Promise<Uint8Array | null> {
+export async function jpegParaPdf(
+  imagen: Blob,
+  lado = 1600,
+): Promise<Uint8Array | null> {
   const jpeg = await redibujar(imagen, lado, "image/jpeg", 0.85);
   return jpeg ? new Uint8Array(await jpeg.arrayBuffer()) : null;
 }

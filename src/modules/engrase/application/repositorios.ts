@@ -48,7 +48,7 @@ export type RegistroEngrase = {
 export type EmpresaEngrase = { zonaHoraria: string; aviso: Umbral };
 
 export interface LectorEngrase {
-  // Solo equipos activos con requiere_engrase de la empresa de la sesión.
+  // Solo equipos activos de la empresa de la sesión.
   equipos(equipoId?: string): Promise<EquipoEngrase[]>;
   empresa(empresaId: string): Promise<EmpresaEngrase>;
   // Activos de la empresa.

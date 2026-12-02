@@ -9,7 +9,7 @@ declare
   ua_ger uuid := gen_random_uuid(); ub uuid := gen_random_uuid();
   sa_pla uuid := gen_random_uuid(); sa_sup uuid := gen_random_uuid(); sa_tec uuid := gen_random_uuid();
   sa_ger uuid := gen_random_uuid(); sb uuid := gen_random_uuid();
-  cat uuid; cat2 uuid; eq uuid; eq_no uuid; eq2 uuid; grasa uuid; grasa_b uuid; pl_cat uuid; pl_gen uuid; pl_otra uuid;
+  cat uuid; cat2 uuid; eq uuid; eq2 uuid; grasa uuid; grasa_b uuid; pl_cat uuid; pl_gen uuid; pl_otra uuid;
   r1 uuid; r2 uuid; k1 uuid := gen_random_uuid(); p_car uuid; p_mue uuid; eq_baja uuid;
   usa uuid := gen_random_uuid(); ssa uuid := gen_random_uuid();
   v_res text := ''; v_n int; v_txt text; v_json jsonb;
@@ -35,7 +35,6 @@ begin
   insert into public.categorias_equipo (empresa_id, nombre, tipo_medidor) values (a, 'Volquete', 'HORAS') returning id into cat;
   insert into public.categorias_equipo (empresa_id, nombre, tipo_medidor) values (a, 'Excavadora', 'HORAS') returning id into cat2;
   insert into public.equipos (empresa_id, codigo, categoria_id, horometro_actual) values (a, 'VOL-1', cat, 1000) returning id into eq;
-  insert into public.equipos (empresa_id, codigo, categoria_id, horometro_actual, requiere_engrase) values (a, 'VOL-NO', cat, 10, false) returning id into eq_no;
   insert into public.equipos (empresa_id, codigo, categoria_id, horometro_actual) values (a, 'EXC-1', cat2, 500) returning id into eq2;
   insert into public.tipos_grasa (empresa_id, nombre) values (a, 'EP2') returning id into grasa;
   insert into public.tipos_grasa (empresa_id, nombre) values (b, 'EP2 B') returning id into grasa_b;
@@ -89,7 +88,7 @@ begin
   v_res := v_res || format('4b gerente A ve planes=%s (1); ', v_n);
   execute 'reset role';
 
-  -- 5. Lectura: los 4 roles ven solo equipos activos que se engrasan; B no ve nada de A.
+  -- 5. Lectura: los 4 roles ven solo equipos activos; B no ve nada de A.
   perform set_config('request.jwt.claims', '', true);
   insert into public.equipos (empresa_id, codigo, categoria_id, horometro_actual) values (a, 'VOL-BAJA', cat, 1) returning id into eq_baja;
   update public.equipos set eliminado_en = now() where id = eq_baja;
@@ -129,9 +128,6 @@ begin
   begin perform public.guardar_plan_engrase(eq, jsonb_build_object('tipo_grasa_id', grasa, 'puntos', jsonb_build_array(jsonb_build_object('descripcion', 'x'))));
     v_res := v_res || '6c FALLO; ';
   exception when check_violation then v_res := v_res || format('6c ok %s; ', sqlerrm); end;
-  begin perform public.guardar_plan_engrase(eq_no, jsonb_build_object('cada_horas', 250, 'tipo_grasa_id', grasa, 'puntos', jsonb_build_array(jsonb_build_object('descripcion', 'x'))));
-    v_res := v_res || '6d FALLO; ';
-  exception when sqlstate 'P0002' then v_res := v_res || '6d ok sin engrase; '; end;
   perform public.guardar_plan_engrase(eq, jsonb_build_object('cada_horas', 250, 'tipo_grasa_id', grasa,
     'puntos', jsonb_build_array(jsonb_build_object('descripcion', 'Tolva'), jsonb_build_object('descripcion', 'Cardán'))));
   perform public.guardar_plan_engrase(eq, jsonb_build_object('cada_horas', 250, 'tipo_grasa_id', grasa,
@@ -170,10 +166,6 @@ begin
       'engrasados', jsonb_build_array(p_car, p_mue)), gen_random_uuid());
     v_res := v_res || '7e FALLO; ';
   exception when check_violation then v_res := v_res || format('7e ok %s; ', sqlerrm); end;
-  begin perform public.registrar_engrase(eq_no, jsonb_build_object('fecha', hoy, 'horometro', 20, 'tipo_grasa_id', grasa,
-      'engrasados', '[]'::jsonb), gen_random_uuid());
-    v_res := v_res || '7f FALLO; ';
-  exception when sqlstate 'P0002' then v_res := v_res || '7f ok; '; end;
   r2 := public.registrar_engrase(eq, jsonb_build_object('fecha', hoy, 'horometro', 1150, 'tipo_grasa_id', grasa,
     'engrasados', jsonb_build_array(p_car, p_mue)), gen_random_uuid());
   -- 7g. Sin puntos propios: las plantillas de su categoría y las generales.

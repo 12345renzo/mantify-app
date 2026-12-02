@@ -5,9 +5,11 @@ import {
   ESTADOS_MOVILIZACION,
   ESTADOS_OPERATIVOS,
 } from "@/modules/equipos/domain/equipo";
-import { boton, campo } from "@/shared/ui/estilos";
+import { useState } from "react";
+import { boton, campo, etiqueta } from "@/shared/ui/estilos";
 import {
   PieFormulario,
+  sinReinicio,
   useAccionModal,
   useModal,
 } from "@/shared/ui/formulario-modal";
@@ -24,17 +26,94 @@ import {
 export type Opcion = { id: string; nombre: string; activo: boolean };
 
 const enlace = "text-sm font-semibold hover:underline";
+const OTRA = "__otra__"; // nunca se envía: con «Otra» el select pierde su name
 
+// Selector del catálogo con «Otra…»: envía el nombre y el servidor usa ese registro o lo crea.
 // Las inactivas no se ofrecen, salvo la que ya tiene el equipo: así editar no la cambia sola.
-const opciones = (lista: Opcion[], actual: string) =>
-  lista
-    .filter((o) => o.activo || o.id === actual)
-    .map((o) => (
-      <option key={o.id} value={o.id}>
-        {o.nombre}
-        {o.activo ? "" : " (inactiva)"}
-      </option>
-    ));
+function SelectorConOtra({
+  id,
+  label,
+  lista,
+  valor,
+  vacio,
+  ejemplo,
+  error,
+  opcional,
+}: {
+  id: string;
+  label: string;
+  lista: Opcion[];
+  valor: string;
+  vacio: string;
+  ejemplo: string;
+  error?: string;
+  opcional?: boolean;
+}) {
+  const visibles = lista.filter((o) => o.activo || o.nombre === valor);
+  // Un valor que no está en la lista (lo escrito en «Otra» y devuelto por un error) se reabre como «Otra».
+  const [otra, setOtra] = useState(
+    valor !== "" && !visibles.some((o) => o.nombre === valor),
+  );
+  return (
+    <Campo id={id} label={label} opcional={opcional} error={error}>
+      <div className="grid gap-2">
+        <select
+          id={id}
+          name={otra ? undefined : id}
+          defaultValue={otra ? OTRA : valor}
+          onChange={(ev) => setOtra(ev.target.value === OTRA)}
+          className={campo}
+          aria-invalid={error && !otra ? true : undefined}
+        >
+          <option value="">{vacio}</option>
+          {visibles.map((o) => (
+            <option key={o.id} value={o.nombre}>
+              {o.nombre}
+              {o.activo ? "" : " (inactiva)"}
+            </option>
+          ))}
+          <option value={OTRA}>Otra…</option>
+        </select>
+        {otra && (
+          <div className="animar-aparecer rounded-xl border border-dashed border-border-strong bg-surface-2/60 p-3">
+            <label htmlFor={`${id}-nueva`} className={etiqueta}>
+              Nueva {label.toLowerCase()}
+            </label>
+            <input
+              id={`${id}-nueva`}
+              name={id}
+              maxLength={80}
+              defaultValue={
+                visibles.some((o) => o.nombre === valor) ? "" : valor
+              }
+              placeholder={ejemplo}
+              className={campo}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={`${id}-nueva-ayuda`}
+              autoFocus
+            />
+            <p id={`${id}-nueva-ayuda`} className="mt-1.5 text-xs text-muted">
+              Se agrega al catálogo y queda disponible para otros equipos.
+            </p>
+          </div>
+        )}
+      </div>
+    </Campo>
+  );
+}
+
+// Mientras llegan las opciones del formulario: el botón se ve, pero aún no abre.
+export function BotonCargando({ texto }: { texto: string }) {
+  return (
+    <span
+      className={`${texto === "Nuevo equipo" ? boton.primario : boton.secundario} opacity-60`}
+      aria-busy="true"
+    >
+      {texto === "Nuevo equipo" && <IconoMas width={18} height={18} />}
+      {texto}
+    </span>
+  );
+}
 
 // Crear (sin equipo) o editar (con equipo). El horómetro solo se pide al crear.
 export function ModalEquipo({
@@ -98,15 +177,14 @@ function FormEquipo({
   );
   const v = estado.valores ?? {
     codigo: equipo?.codigo ?? "",
-    categoriaId: equipo?.categoriaId ?? "",
-    ubicacionId: equipo?.ubicacionId ?? "",
+    categoria: equipo?.categoria ?? "",
+    ubicacion: equipo?.ubicacion ?? "",
     marca: equipo?.marca ?? "",
     modelo: equipo?.modelo ?? "",
     numeroSerie: equipo?.numeroSerie ?? "",
     idExterno: equipo?.idExterno ?? "",
     estadoOperativo: equipo?.estadoOperativo ?? "OPERATIVO",
     estadoMovilizacion: equipo?.estadoMovilizacion ?? "MOVILIZADO",
-    requiereEngrase: equipo ? (equipo.requiereEngrase ? "on" : "") : "on",
     horometroInicial: "0",
   };
   const e = estado.errores ?? {};
@@ -124,7 +202,7 @@ function FormEquipo({
     </Campo>
   );
   return (
-    <form action={enviar} noValidate>
+    <form onSubmit={sinReinicio(enviar)} noValidate>
       {equipo && (
         <>
           <input type="hidden" name="id" value={equipo.id} />
@@ -143,37 +221,28 @@ function FormEquipo({
             aria-invalid={inv("codigo")}
           />
         </Campo>
-        <Campo id="categoriaId" label="Categoría" error={e.categoriaId}>
-          <select
-            id="categoriaId"
-            name="categoriaId"
-            defaultValue={v.categoriaId}
-            className={campo}
-            aria-invalid={inv("categoriaId")}
-          >
-            <option value="">Elige…</option>
-            {opciones(categorias, v.categoriaId)}
-          </select>
-        </Campo>
+        <SelectorConOtra
+          id="categoria"
+          label="Categoría"
+          lista={categorias}
+          valor={v.categoria}
+          vacio="Elige…"
+          ejemplo="Ej. Cargador frontal"
+          error={e.categoria}
+        />
         {texto("marca", "Marca")}
         {texto("modelo", "Modelo")}
         {texto("numeroSerie", "N.º de serie")}
-        <Campo
-          id="ubicacionId"
+        <SelectorConOtra
+          id="ubicacion"
           label="Ubicación"
+          lista={ubicaciones}
+          valor={v.ubicacion}
+          vacio="Sin ubicación"
+          ejemplo="Ej. Mina Norte"
+          error={e.ubicacion}
           opcional
-          error={e.ubicacionId}
-        >
-          <select
-            id="ubicacionId"
-            name="ubicacionId"
-            defaultValue={v.ubicacionId}
-            className={campo}
-          >
-            <option value="">Sin ubicación</option>
-            {opciones(ubicaciones, v.ubicacionId)}
-          </select>
-        </Campo>
+        />
         <Campo
           id="estadoOperativo"
           label="Estado operativo"
@@ -228,20 +297,6 @@ function FormEquipo({
             />
           </Campo>
         )}
-        <label className="flex items-center gap-3 text-sm sm:col-span-2">
-          <input
-            type="checkbox"
-            name="requiereEngrase"
-            defaultChecked={v.requiereEngrase === "on"}
-            className="size-4 accent-[var(--primary)]"
-          />
-          Requiere engrase
-          <span className="text-muted">
-            (si no, no sale en el listado de engrase)
-          </span>
-        </label>
-        {/* Sin marcar, el navegador no envía nada: este valor vacío lo representa. */}
-        <input type="hidden" name="requiereEngrase" value="" />
       </div>
       <PieFormulario
         estado={estado}
@@ -324,7 +379,7 @@ function FormLectura({
   const v = estado.valores ?? { valor: "", fecha: hoy, motivo: "" };
   const e = estado.errores ?? {};
   return (
-    <form action={enviar} noValidate>
+    <form onSubmit={sinReinicio(enviar)} noValidate>
       <input type="hidden" name="equipoId" value={equipoId} />
       <input type="hidden" name="esCorreccion" value={String(correccion)} />
       <div className="grid gap-5 p-6 sm:grid-cols-2">

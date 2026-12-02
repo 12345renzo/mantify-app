@@ -17,19 +17,32 @@ export function paginar<T>(items: T[], valor: string | string[] | undefined) {
   };
 }
 
+// Refleja en la URL un filtro que se aplica en el navegador (sin ir al servidor): así el enlace se puede compartir.
+export function ponerEnUrl(valores: Record<string, string | number | null>) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(valores)) {
+    if (v !== null && v !== "" && v !== 1) qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  window.history.replaceState(null, "", s ? `?${s}` : location.pathname);
+}
+
 // `param` es el nombre en la URL de esta tabla; `params` son los de la URL actual (otras tablas conservan su página).
+// Con `alCambiar`, la página cambia en el navegador (datos ya cargados) en vez de navegar.
 export function Paginacion({
   param,
   params,
   pagina,
   paginas,
   total,
+  alCambiar,
 }: {
   param: string;
   params: ParamsUrl;
   pagina: number;
   paginas: number;
   total: number;
+  alCambiar?: (pagina: number) => void;
 }) {
   if (paginas <= 1) return null;
   const href = (n: number) => {
@@ -55,7 +68,15 @@ export function Paginacion({
         {desde}–{hasta} de {total}
       </p>
       <div className="flex items-center gap-2">
-        {pagina > 1 ? (
+        {pagina > 1 && alCambiar ? (
+          <button
+            type="button"
+            onClick={() => alCambiar(pagina - 1)}
+            className={enlace}
+          >
+            Anterior
+          </button>
+        ) : pagina > 1 ? (
           <Link href={href(pagina - 1)} scroll={false} className={enlace}>
             Anterior
           </Link>
@@ -65,7 +86,15 @@ export function Paginacion({
         <span className="px-1 text-sm text-muted tabular-nums">
           {pagina} / {paginas}
         </span>
-        {pagina < paginas ? (
+        {pagina < paginas && alCambiar ? (
+          <button
+            type="button"
+            onClick={() => alCambiar(pagina + 1)}
+            className={enlace}
+          >
+            Siguiente
+          </button>
+        ) : pagina < paginas ? (
           <Link href={href(pagina + 1)} scroll={false} className={enlace}>
             Siguiente
           </Link>

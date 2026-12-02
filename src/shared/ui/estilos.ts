@@ -12,10 +12,10 @@ export const boton = {
 } as const;
 
 export const campo =
-  "block w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-fg shadow-[inset_0_1px_2px_rgb(6_36_26/0.05)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/65 hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-bad aria-[invalid=true]:focus:ring-bad/15";
+  "block w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-fg sm:text-sm shadow-[inset_0_1px_2px_rgb(6_36_26/0.05)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/65 hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-bad aria-[invalid=true]:focus:ring-bad/15";
 
 export const campo2 =
-  "block rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-fg shadow-[inset_0_1px_2px_rgb(6_36_26/0.05)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/65 hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-bad aria-[invalid=true]:focus:ring-bad/15";
+  "block rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-fg sm:text-sm shadow-[inset_0_1px_2px_rgb(6_36_26/0.05)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/65 hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-bad aria-[invalid=true]:focus:ring-bad/15";
 
 export const etiqueta = "mb-1.5 block text-[13px] font-semibold text-fg";
 

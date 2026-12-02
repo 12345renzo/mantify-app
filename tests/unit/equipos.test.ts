@@ -26,7 +26,6 @@ import { err, ok } from "@/shared/kernel/result";
 const A = "0190a1b2-0000-7000-8000-00000000000a";
 const B = "0190a1b2-0000-7000-8000-00000000000b";
 const EQ = "0190a1b2-0000-7000-8000-0000000000e1";
-const CAT = "0190a1b2-0000-7000-8000-0000000000c1";
 // 18 nov 2026, 10:00 en Lima.
 const AHORA = new Date("2026-11-18T15:00:00Z");
 
@@ -121,24 +120,23 @@ describe("validarLectura", () => {
 describe("esquemas de equipos", () => {
   const base = {
     codigo: " cam 01 ",
-    categoriaId: CAT,
-    ubicacionId: "",
+    categoria: " Volquete ",
+    ubicacion: "",
     marca: "CAT",
     modelo: "",
     numeroSerie: "",
     idExterno: "",
     estadoOperativo: "OPERATIVO",
     estadoMovilizacion: "MOVILIZADO",
-    requiereEngrase: "on",
     horometroInicial: "1500",
   };
   it("normaliza el código y convierte vacíos a null", () => {
     const r = crearEquipoSchema.safeParse(base);
     expect(r.success && r.data).toMatchObject({
       codigo: "CAM01",
-      ubicacionId: null,
+      categoria: "Volquete",
+      ubicacion: null,
       modelo: null,
-      requiereEngrase: true,
       horometroInicial: 1500,
     });
   });
@@ -154,6 +152,9 @@ describe("esquemas de equipos", () => {
         ...base,
         estadoMovilizacion: "DESMOVILIZADO",
       }).success,
+    ).toBe(false);
+    expect(
+      crearEquipoSchema.safeParse({ ...base, categoria: "  " }).success,
     ).toBe(false);
   });
   it("lectura de corrección exige motivo", () => {
@@ -193,15 +194,14 @@ describe("casos de uso de equipos", () => {
   it("planificador crea en su empresa; supervisor y gerente no", async () => {
     const entrada = crearEquipoSchema.parse({
       codigo: "eq1",
-      categoriaId: CAT,
-      ubicacionId: "",
+      categoria: "Volquete",
+      ubicacion: "",
       marca: "",
       modelo: "",
       numeroSerie: "",
       idExterno: "",
       estadoOperativo: "OPERATIVO",
       estadoMovilizacion: "MOVILIZADO",
-      requiereEngrase: "",
       horometroInicial: "10",
     });
     const f = fakes();

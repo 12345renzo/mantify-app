@@ -17,10 +17,6 @@ const textoOpcional = (max: number) =>
     .regex(SIN_CONTROL, "Tiene caracteres no permitidos.")
     .transform((v) => v || null);
 
-const idOpcional = z
-  .union([z.literal(""), z.uuid()])
-  .transform((v) => v || null);
-
 const horometro = z
   .string()
   .transform((v) => parsearHorometro(v))
@@ -39,8 +35,14 @@ const campos = {
       (v) => CODIGO_VALIDO.test(v),
       "Hasta 30 letras, números o . _ / - (sin espacios).",
     ),
-  categoriaId: z.uuid("Elige una categoría."),
-  ubicacionId: idOpcional,
+  // El nombre (del selector o de «Otra…»): el repositorio usa la que tiene ese nombre o la crea.
+  categoria: z
+    .string()
+    .trim()
+    .min(1, "Elige una categoría o escribe una nueva en «Otra…».")
+    .max(80, "Máximo 80 caracteres.")
+    .regex(SIN_CONTROL, "Tiene caracteres no permitidos."),
+  ubicacion: textoOpcional(80),
   marca: textoOpcional(80),
   modelo: textoOpcional(80),
   numeroSerie: textoOpcional(80),
@@ -50,9 +52,6 @@ const campos = {
     "Elige un estado.",
   ),
   estadoMovilizacion: z.enum(["MOVILIZADO", "PENDIENTE"], "Elige un estado."),
-  requiereEngrase: z
-    .union([z.literal("on"), z.literal("")])
-    .transform((v) => v === "on"),
 };
 
 export const crearEquipoSchema = z.object({

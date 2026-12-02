@@ -30,31 +30,40 @@ export function sanearBusqueda(texto: string | undefined): string | null {
   return t || null;
 }
 
-export async function listarEquipos(
-  actor: Actor | null,
-  filtro: { inactivos: boolean; buscar: string | null },
-  repos: { lector: LectorEquipos },
-): Promise<Result<EquipoFila[]>> {
-  const permiso = exigirPermiso(actor, "leer", "flota");
+// La lectura sale a la vez que el acceso (un viaje menos): RLS ya la limita a la empresa del
+// usuario y solo se devuelve si el permiso pasa. Por eso acepta el actor como promesa.
+async function leerConPermiso<T>(
+  actor: Actor | null | Promise<Actor | null>,
+  lectura: Promise<T>,
+): Promise<Result<T>> {
+  lectura.catch(() => {}); // si el permiso falla, su error no queda sin atender
+  const permiso = exigirPermiso(await actor, "leer", "flota");
   if (!permiso.ok) return permiso;
   const empresa = empresaDeTrabajo(permiso.value, null);
   if (!empresa.ok) return empresa;
-  return ok(await repos.lector.listar(empresa.value, filtro));
+  return ok(await lectura);
+}
+
+// Activos e inactivos: la página filtra en el navegador.
+export async function listarEquipos(
+  actor: Actor | null | Promise<Actor | null>,
+  repos: { lector: LectorEquipos },
+): Promise<Result<EquipoFila[]>> {
+  return leerConPermiso(actor, repos.lector.listar());
 }
 
 export async function verEquipo(
-  actor: Actor | null,
+  actor: Actor | null | Promise<Actor | null>,
   id: string,
   repos: { lector: LectorEquipos },
 ): Promise<Result<{ equipo: EquipoDetalle; lecturas: Lectura[] } | null>> {
-  const permiso = exigirPermiso(actor, "leer", "flota");
-  if (!permiso.ok) return permiso;
   // RLS solo devuelve equipos de su empresa: otro id = null (no existe).
-  const [equipo, lecturas] = await Promise.all([
-    repos.lector.obtener(id),
-    repos.lector.lecturas(id),
-  ]);
-  return ok(equipo ? { equipo, lecturas } : null);
+  return leerConPermiso(
+    actor,
+    Promise.all([repos.lector.obtener(id), repos.lector.lecturas(id)]).then(
+      ([equipo, lecturas]) => (equipo ? { equipo, lecturas } : null),
+    ),
+  );
 }
 
 export async function crearEquipo(

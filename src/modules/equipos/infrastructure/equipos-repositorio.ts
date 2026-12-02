@@ -19,27 +19,32 @@ import type {
 
 type FilaEquipo = Database["public"]["Tables"]["equipos"]["Row"];
 
-const columnas = (d: DatosEquipo) => ({
-  codigo: d.codigo,
-  categoria_id: d.categoriaId,
-  ubicacion_id: d.ubicacionId,
-  marca: d.marca,
-  modelo: d.modelo,
-  numero_serie: d.numeroSerie,
-  id_externo: d.idExterno,
-  estado_operativo: d.estadoOperativo,
-  estado_movilizacion: d.estadoMovilizacion,
-  requiere_engrase: d.requiereEngrase,
-});
+// Un viaje: convierte el texto de categoría/ubicación en sus ids (las crea si no existen).
+async function columnas(db: SupabaseServidor, d: DatosEquipo) {
+  const { data, error } = await db.rpc("resolver_catalogo_equipo", {
+    p_categoria: d.categoria,
+    p_ubicacion: d.ubicacion ?? "",
+  });
+  if (error) return err(aDomainError(error));
+  const ids = data as { categoria_id: string; ubicacion_id: string | null };
+  return ok({
+    codigo: d.codigo,
+    categoria_id: ids.categoria_id,
+    ubicacion_id: ids.ubicacion_id,
+    marca: d.marca,
+    modelo: d.modelo,
+    numero_serie: d.numeroSerie,
+    id_externo: d.idExterno,
+    estado_operativo: d.estadoOperativo,
+    estado_movilizacion: d.estadoMovilizacion,
+  });
+}
 
-// Nombres de categorías y ubicaciones de la empresa, para mostrar junto a cada equipo.
-async function nombres(db: SupabaseServidor, empresaId: string) {
+// Nombres de categorías y ubicaciones de la empresa (RLS), para mostrar junto a cada equipo.
+async function nombres(db: SupabaseServidor) {
   const [cats, ubis] = await Promise.all([
-    db
-      .from("categorias_equipo")
-      .select("id, nombre, tipo_medidor")
-      .eq("empresa_id", empresaId),
-    db.from("ubicaciones").select("id, nombre").eq("empresa_id", empresaId),
+    db.from("categorias_equipo").select("id, nombre, tipo_medidor"),
+    db.from("ubicaciones").select("id, nombre"),
   ]);
   if (cats.error) throw aDomainError(cats.error);
   if (ubis.error) throw aDomainError(ubis.error);
@@ -74,46 +79,40 @@ function aFila(
 
 export function crearLectorEquipos(db: SupabaseServidor): LectorEquipos {
   return {
-    async listar(empresaId, filtro) {
-      let q = db
-        .from("equipos")
-        .select("*")
-        .eq("empresa_id", empresaId)
-        .is("eliminado_en", null);
-      q = filtro.inactivos
-        ? q.eq("estado_movilizacion", "DESMOVILIZADO")
-        : q.neq("estado_movilizacion", "DESMOVILIZADO");
-      if (filtro.buscar) {
-        // buscar ya viene sin comas, paréntesis ni comodines (sanearBusqueda).
-        const t = `%${filtro.buscar}%`;
-        q = q.or(`codigo.ilike.${t},marca.ilike.${t},modelo.ilike.${t}`);
-      }
-      // shortcut: hasta 1000 equipos y paginación en memoria; paginar en la base si una flota pasa de eso.
+    async listar() {
+      // shortcut: hasta 1000 equipos, filtrados y paginados en el navegador; paginar en la base si una flota pasa de eso.
       const [{ data, error }, n] = await Promise.all([
-        q.order("codigo").limit(1000),
-        nombres(db, empresaId),
+        db
+          .from("equipos")
+          .select("*")
+          .is("eliminado_en", null)
+          .order("codigo")
+          .limit(1000),
+        nombres(db),
       ]);
       if (error) throw aDomainError(error);
       return data.map((f) => aFila(f, n));
     },
 
     async obtener(id) {
-      const { data, error } = await db
-        .from("equipos")
-        .select("*")
-        .eq("id", id)
-        .is("eliminado_en", null)
-        .maybeSingle();
+      // Los nombres van a la vez que el equipo: un viaje, no dos.
+      const [{ data, error }, n] = await Promise.all([
+        db
+          .from("equipos")
+          .select("*")
+          .eq("id", id)
+          .is("eliminado_en", null)
+          .maybeSingle(),
+        nombres(db),
+      ]);
       if (error) throw aDomainError(error);
       if (!data) return null;
-      const n = await nombres(db, data.empresa_id);
       return {
         ...aFila(data, n),
         categoriaId: data.categoria_id,
         ubicacionId: data.ubicacion_id,
         numeroSerie: data.numero_serie,
         idExterno: data.id_externo,
-        requiereEngrase: data.requiere_engrase,
         version: data.version,
         creadoEn: data.creado_en,
       };
@@ -155,11 +154,13 @@ export function crearEquiposRepositorio(
 ): EquiposRepositorio {
   return {
     async crear(empresaId, d) {
+      const c = await columnas(db, d);
+      if (!c.ok) return c;
       const { data, error } = await db
         .from("equipos")
         .insert({
           empresa_id: empresaId,
-          ...columnas(d),
+          ...c.value,
           horometro_actual: d.horometroInicial,
         })
         .select("id")
@@ -169,9 +170,11 @@ export function crearEquiposRepositorio(
     },
 
     async actualizar(id, version, d) {
+      const c = await columnas(db, d);
+      if (!c.ok) return c;
       const { data, error } = await db
         .from("equipos")
-        .update(columnas(d))
+        .update(c.value)
         .eq("id", id)
         .eq("version", version)
         .select("id");
