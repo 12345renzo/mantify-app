@@ -28,6 +28,7 @@ import {
 } from "./actions";
 import { ModalEditarPersona, ModalRolCuenta } from "./modales-edicion";
 import { ModalPersona } from "./modal-persona";
+import { CargaFiltros } from "@/shared/ui/carga-filtros";
 
 export const metadata: Metadata = { title: "Personal y cuentas" };
 
@@ -245,7 +246,8 @@ async function Contenido({
         )}
       </section>
 
-      <section className={`${tarjeta} mb-6 overflow-hidden`}>
+      <CargaFiltros texto="Cargando registros…">
+      <section data-resultados data-cargando="Cargando cuentas…" className={`${tarjeta} mb-6 overflow-hidden`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
           <div>
             <h2 className="text-base font-semibold tracking-[-0.02em]">
@@ -388,7 +390,7 @@ async function Contenido({
         />
       </section>
 
-      <section className={`${tarjeta} overflow-hidden`}>
+      <section data-resultados data-cargando="Cargando personal…" className={`${tarjeta} overflow-hidden`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
           <div>
             <h2 className="text-base font-semibold tracking-[-0.02em]">
@@ -532,6 +534,7 @@ async function Contenido({
           total={pagPersonas.total}
         />
       </section>
+      </CargaFiltros>
     </>
   );
 }

@@ -25,6 +25,8 @@ test("cargos: crear, repetido y desactivar desde Catálogos", async ({ page }) =
   await dlg.getByLabel("Nombre").fill(nombre);
   await dlg.getByRole("button", { name: "Crear", exact: true }).click();
   await expect(dlg).toBeHidden();
+  // Mismo aviso flotante que el resto de módulos (src/shared/ui/avisos.tsx).
+  await expect(page.getByRole("status").filter({ hasText: "Elemento creado." })).toBeVisible();
   const fila = page.locator("tbody tr", { hasText: nombre });
   await expect(fila).toBeVisible();
 

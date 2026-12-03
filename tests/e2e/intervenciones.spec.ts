@@ -98,10 +98,12 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   await page.getByRole("button", { name: "Intervención" }).click();
   let dlg = page.getByRole("dialog", { name: /Registro de intervención/ });
   const ini = 300 + (ts % 600);
+  const parada = hace(ini);
+  const salida = hace(ini - 60);
   await elegir(dlg.getByLabel("Código"), EQUIPO);
-  await dlg.getByLabel("3. Fecha y hora de parada").fill(hace(ini));
+  await dlg.getByLabel("3. Fecha y hora de parada").fill(parada);
   await dlg.getByLabel("4. Horómetro o km (parada)").fill("1");
-  await dlg.getByLabel("5. Fecha y hora de salida").fill(hace(ini - 60));
+  await dlg.getByLabel("5. Fecha y hora de salida").fill(salida);
   await dlg.getByLabel("6. Horómetro o km (salida)").fill("2");
   await elegir(dlg.getByLabel("8. Motivo de parada"), "MCI");
   await dlg.getByLabel("Motor E2E").check();
@@ -126,10 +128,14 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   const pdf = await request.get(`/api/intervenciones/diario?fecha=${dia}`, { headers: { cookie: cookies } });
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
-  expect((await pdf.body()).toString("latin1")).toContain(`(${codigo1})`);
+  // El reporte diario (modelo reporteDIA.pdf) lista equipo | motivo | tipo | horario, sin el N° de reporte.
+  const textoPdf = (await pdf.body()).toString("latin1");
+  expect(textoPdf).toContain(EQUIPO);
+  expect(textoPdf).toContain(`${parada.slice(11)}-${salida.slice(11)}`);
   const xl = await request.get(`/api/intervenciones/mensual?mes=${dia.slice(0, 7)}`, { headers: { cookie: cookies } });
   expect(xl.status()).toBe(200);
-  const detalle = await readSheet(await xl.body(), 2);
+  // Hojas: 1 Respuestas de formulario, 2 Resumen, 3 Intervenciones.
+  const detalle = await readSheet(await xl.body(), 3);
   const codigos = detalle.slice(1).map((f) => f[0]);
   expect(codigos).toContain(codigo1);
 

@@ -114,12 +114,24 @@ latencia a la región de Supabase), en vez de recortar validaciones.
 - Cada página envuelve su contenido en `<Suspense>` con `Esqueleto` (`src/app/(app)/encabezado.tsx`)
   del tamaño de lo que va a salir y con su texto `cargando` («Cargando equipos…»). Nunca una pantalla
   en blanco ni un estado falso («Sin datos» mientras aún se carga).
-- Filtros y pestañas que van al servidor (Link con `?param=`): la pestaña elegida muestra el
-  ícono girando con `useLinkStatus`. Usa `FiltroEstado` (`src/shared/ui/filtro-estado.tsx`).
+- **Filtros que van al servidor** (enlaces `?param=`, chips, pestañas, paginación, búsqueda con
+  `<form role="search">`): todo el bloque de filtros y resultados va dentro de `CargaFiltros`
+  (`src/shared/ui/carga-filtros.tsx`) con su texto (`<CargaFiltros texto="Cargando registros…">`), y cada
+  tarjeta de resultados lleva `data-resultados`. Mientras llega la página nueva sale abajo al centro
+  la píldora «Cargando registros…» con el ícono girando, y los resultados se atenúan. Es el diseño
+  único para todos los módulos: no inventar otro indicador. Modelo: `intervenciones/page.tsx` y
+  `personal/page.tsx`. Los enlaces que no empiezan con `?` (detalle, descargas) no se tocan.
+- El texto dice **qué** se carga: «Cargando equipos…», «Cargando cuentas…». Con dos listas en la misma
+  página, cada bloque pone el suyo con `data-cargando="Cargando personal…"`.
+- Filtros que corren en el navegador (Equipos): el cambio va en `useTransition` y, mientras se pinta,
+  se muestra la misma píldora con `PildoraCarga` (ver `equipos/lista-equipos.tsx`).
+- **Aviso de éxito (toast), uno solo para toda la app:** al guardar, crear, dar de baja, etc., la
+  server action devuelve `{ exito: "Datos guardados.", aviso: true }` y sale el aviso de
+  `src/shared/ui/avisos.tsx` (abajo a la derecha en PC, abajo a lo ancho en el celular, borde verde,
+  ícono ✓, 5 s, con X para cerrarlo). Si el formulario no usa `useFormulario`, se llama a
+  `avisar(r.exito)`. Nunca otro diseño ni otra posición; los errores van dentro del modal, no en el aviso.
 - Botones que guardan o generan: deshabilitados y con «Guardando…» / «Generando…» mientras corren
   (`PieFormulario`, `src/shared/ui/formulario-modal.tsx`).
-- Si los datos ya están en el navegador (como la lista de Equipos), el filtro es inmediato y no
-  necesita indicador.
 
 ### 4.2 Formularios con react-hook-form (`useFormulario`)
 

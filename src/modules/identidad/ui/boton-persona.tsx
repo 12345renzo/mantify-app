@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { avisar } from "@/shared/ui/avisos";
 import { boton } from "@/shared/ui/estilos";
 import { Modal } from "@/shared/ui/modal";
 
@@ -76,7 +77,10 @@ function Formulario({
   const [estado, enviar, pendiente] = useActionState(
     async (previo: Estado, fd: FormData) => {
       const r = await accion(previo, fd);
-      if (r.exito) onCerrar();
+      if (r.exito) {
+        onCerrar();
+        avisar(r.exito);
+      }
       return r;
     },
     {},

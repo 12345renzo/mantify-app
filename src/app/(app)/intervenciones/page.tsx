@@ -25,6 +25,7 @@ import { boton, campo, campo2, tarjeta } from "@/shared/ui/estilos";
 import { formatoFecha } from "@/shared/ui/formato";
 import { IconoIntervencion } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../encabezado";
+import { CargaFiltros } from "@/shared/ui/carga-filtros";
 import { ModalF40, ModalVb } from "./formulario-f40";
 import { ModalExcel } from "./modal-excel";
 import { ModalImportar } from "./modales-intervencion";
@@ -95,6 +96,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         }
       />
 
+      <CargaFiltros texto="Cargando registros…">
       <nav
         aria-label="Vista"
         className="mb-6 inline-flex rounded-lg border border-border bg-surface p-1"
@@ -118,6 +120,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       {vista === "registro" && <Registro params={params} hoy={hoy} />}
       {vista === "validar" && <PorValidar hoy={hoy} />}
       {vista === "observados" && <Observados hoy={hoy} />}
+      </CargaFiltros>
     </>
   );
 }
@@ -157,7 +160,7 @@ async function PorValidar({ hoy }: { hoy: string }) {
   const filas = r.value.filter((p) => p.vbEstado === "PENDIENTE");
   const mias = filas.filter((p) => puedeValidar(actor, p));
   return (
-    <section className={`${tarjeta} overflow-hidden`}>
+    <section data-resultados className={`${tarjeta} overflow-hidden`}>
       <p className="px-5 py-3 text-sm text-muted sm:px-6">
         {mias.length} {mias.length === 1 ? "reporte espera" : "reportes esperan"} tu V°B° ·{" "}
         {filas.length - mias.length} pendientes de otros.
@@ -360,7 +363,7 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
       </section>
 
       {abiertas.length > 0 && (
-        <section className={`${tarjeta} overflow-hidden border-bad/50`}>
+        <section data-resultados className={`${tarjeta} overflow-hidden border-bad/50`}>
           <h2 className="border-b border-border px-5 py-3 text-sm font-semibold text-bad sm:px-6">
             Paradas abiertas ({abiertas.length})
           </h2>
@@ -372,7 +375,7 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
         </section>
       )}
 
-      <section className={`${tarjeta} overflow-hidden`}>
+      <section data-resultados className={`${tarjeta} overflow-hidden`}>
         <h2 className="border-b border-border px-5 py-3 text-sm font-semibold sm:px-6">
           {titulo} · {filas.length} · {nf.format(horas)} h{(motivo || q) && " (filtrado)"}
         </h2>
@@ -422,7 +425,7 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
         <Paginacion param="pag" params={params} pagina={pag.pagina} paginas={pag.paginas} total={pag.total} />
       </section>
 
-      <section className={`${tarjeta} px-5 py-4 text-sm sm:px-6`}>
+      <section data-resultados className={`${tarjeta} px-5 py-4 text-sm sm:px-6`}>
         <p className="font-semibold">
           Resumen de {nombreMes(mesResumen)} — {res.cantidad} {res.cantidad === 1 ? "intervención" : "intervenciones"} ·{" "}
           {nf.format(res.horas)} h · {res.planificadas}% planificadas
@@ -511,7 +514,7 @@ async function Observados({ hoy }: { hoy: string }) {
   if (!r.ok) throw r.error;
   const filas = r.value.filter((p) => p.vbEstado === "OBSERVADO");
   return (
-    <section className={`${tarjeta} overflow-hidden`}>
+    <section data-resultados className={`${tarjeta} overflow-hidden`}>
       <p className="px-5 py-3 text-sm text-muted sm:px-6">
         {filas.length} {filas.length === 1 ? "reporte observado" : "reportes observados"}. Corrígelos según la
         observación y guarda: vuelven al supervisor como pendientes.

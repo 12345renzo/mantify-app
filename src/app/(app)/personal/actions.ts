@@ -27,6 +27,8 @@ import { mensajeError } from "../mensajes";
 export type EstadoIdentidad = {
   error?: string;
   exito?: string;
+  // Éxito como aviso flotante (abajo a la derecha), igual en todos los módulos.
+  aviso?: boolean;
   errores?: Record<string, string | undefined>;
   valores?: Record<string, string>;
   // Se devuelve una sola vez, a quien creó o reasignó la cuenta, para que la entregue.
@@ -86,7 +88,7 @@ export async function crearPersonaAction(
     };
   }
   refresh();
-  return { exito: "Persona registrada." };
+  return { aviso: true, exito: "Persona registrada." };
 }
 
 export async function crearCuentaAction(
@@ -123,6 +125,7 @@ export async function crearCuentaAction(
   if (!r.ok) return { valores, error: mensajeError(r.error, MENSAJES_CUENTA) };
   refresh();
   return {
+    aviso: true,
     exito: "Cuenta creada.",
     credenciales: { correo: r.value.correo, clave: r.value.clave },
   };
@@ -163,7 +166,7 @@ export async function asignarPersonaAction(
   );
   if (!r.ok) return { valores, error: mensajeError(r.error, MENSAJES_CUENTA) };
   // Sin refresh: la página pasaría a "cuenta ya asignada" y se perdería la clave antes de verla.
-  return { exito: "Cuenta asignada.", credenciales: r.value };
+  return { aviso: true, exito: "Cuenta asignada.", credenciales: r.value };
 }
 
 export async function darBajaAction(
@@ -186,7 +189,10 @@ export async function darBajaAction(
     };
   }
   refresh();
-  return { exito: "Persona dada de baja. Su cuenta quedó libre y sin acceso." };
+  return {
+    aviso: true,
+    exito: "Persona dada de baja. Su cuenta quedó libre y sin acceso.",
+  };
 }
 
 export async function reactivarAction(
@@ -210,7 +216,7 @@ export async function reactivarAction(
     };
   }
   refresh();
-  return { exito: "Persona de vuelta en la cuadrilla." };
+  return { aviso: true, exito: "Persona de vuelta en la cuadrilla." };
 }
 
 export async function editarPersonaAction(
@@ -239,7 +245,7 @@ export async function editarPersonaAction(
     };
   }
   refresh();
-  return { exito: "Datos guardados." };
+  return { aviso: true, exito: "Datos guardados." };
 }
 
 export async function cambiarRolAction(
@@ -265,7 +271,7 @@ export async function cambiarRolAction(
     };
   }
   refresh();
-  return { exito: "Rol actualizado." };
+  return { aviso: true, exito: "Rol actualizado." };
 }
 
 export async function desactivarCuentaAction(
@@ -289,5 +295,5 @@ export async function desactivarCuentaAction(
     };
   }
   refresh();
-  return { exito: "Cuenta desactivada. Su persona quedó libre." };
+  return { aviso: true, exito: "Cuenta desactivada. Su persona quedó libre." };
 }

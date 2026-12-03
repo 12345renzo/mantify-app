@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import type { EquipoFila } from "@/modules/equipos/application/repositorios";
 import {
   ESTADOS_MOVILIZACION,
@@ -10,6 +10,7 @@ import {
 import { COLOR_ESTADO, formatoHorometro } from "@/modules/equipos/ui/formato";
 import { campo } from "@/shared/ui/estilos";
 import { Paginacion, paginar, ponerEnUrl } from "@/shared/ui/paginacion";
+import { PildoraCarga } from "@/shared/ui/carga-filtros";
 
 type Vista = "todos" | "activos" | "inactivos";
 
@@ -24,8 +25,12 @@ export function ListaEquipos({
   const [vista, setVista] = useState<Vista>(inicial.vista);
   const [q, setQ] = useState(inicial.q);
   const [pagina, setPagina] = useState(inicial.pagina);
+  // El cuadro de búsqueda responde al instante; la lista se vuelve a pintar en una transición y, mientras
+  // tanto, sale «Cargando equipos…» (como los filtros que van al servidor).
+  const [busqueda, setBusqueda] = useState(inicial.q);
+  const [cargando, iniciar] = useTransition();
 
-  const texto = q.trim().toLowerCase();
+  const texto = busqueda.trim().toLowerCase();
   const visibles = filas.filter(
     (e) =>
       (vista === "todos" ||
@@ -39,9 +44,12 @@ export function ListaEquipos({
   const pag = paginar(visibles, pagina);
 
   const cambiar = (v: Vista, nuevoQ: string, n: number) => {
-    setVista(v);
     setQ(nuevoQ);
-    setPagina(String(n));
+    iniciar(() => {
+      setVista(v);
+      setBusqueda(nuevoQ);
+      setPagina(String(n));
+    });
     ponerEnUrl({
       vista: v === "activos" ? null : v,
       q: nuevoQ.trim(),
@@ -89,10 +97,12 @@ export function ListaEquipos({
         </div>
       </div>
 
+      {cargando && <PildoraCarga texto="Cargando equipos…" />}
+      <div aria-busy={cargando} className={cargando ? "opacity-50 transition-opacity" : ""}>
       {visibles.length === 0 ? (
         <p className="px-5 py-12 text-center text-sm text-muted">
           {texto
-            ? `Ningún equipo coincide con «${q.trim()}».`
+            ? `Ningún equipo coincide con «${busqueda.trim()}».`
             : vista === "inactivos"
               ? "No hay equipos desmovilizados."
               : "Todavía no hay equipos en la flota."}
@@ -212,6 +222,7 @@ export function ListaEquipos({
         total={pag.total}
         alCambiar={(n) => cambiar(vista, q, n)}
       />
+      </div>
     </>
   );
 }

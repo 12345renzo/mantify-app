@@ -22,6 +22,8 @@ import { mensajeError } from "../mensajes";
 export type EstadoCatalogo = {
   error?: string;
   exito?: string;
+  // Éxito como aviso flotante (abajo a la derecha), igual en todos los módulos.
+  aviso?: boolean;
   errores?: Record<string, string | undefined>;
   valores?: Record<string, string>;
 };
@@ -68,7 +70,7 @@ export async function guardarElementoAction(
     };
   }
   refresh();
-  return { exito: datos.data.id ? "Cambios guardados." : "Elemento creado." };
+  return { aviso: true, exito: datos.data.id ? "Cambios guardados." : "Elemento creado." };
 }
 
 export async function cambiarActivoAction(
@@ -94,5 +96,5 @@ export async function cambiarActivoAction(
     };
   }
   refresh();
-  return { exito: datos.data.activo ? "Activado." : "Desactivado." };
+  return { aviso: true, exito: datos.data.activo ? "Activado." : "Desactivado." };
 }
