@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  startTransition,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   CAUSAS_RAIZ,
   ETAPAS_FOTO,
   MAX_MATERIALES,
   MAX_TAREAS,
   TIPOS_PARADA,
+  vbSchema,
 } from "@/modules/intervenciones/application/esquemas";
 import {
   ESTADOS_FINALES,
@@ -25,19 +19,28 @@ import {
   duracionHoras,
   esFechaHora,
 } from "@/modules/intervenciones/domain/duracion";
+import {
+  ESQUEMAS_F40,
+  errorHorometroFin,
+  leerF40Modo,
+} from "@/modules/intervenciones/application/leer-f40";
 import { MAX_FOTOS_INTERVENCION } from "@/modules/intervenciones/domain/revision-intervencion";
+import {
+  RESPONSABLES_DEMORA,
+  RESPONSABLES_PARADA,
+} from "@/modules/intervenciones/domain/responsables";
 import { Campo } from "@/shared/ui/campo";
 import { comprimirImagen } from "@/shared/ui/comprimir-imagen";
-import { boton, campo } from "@/shared/ui/estilos";
-import {
-  PieFormulario,
-  useAccionModal,
-  useModal,
-} from "@/shared/ui/formulario-modal";
+import { boton, campo, etiqueta } from "@/shared/ui/estilos";
+import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
 import { Clave } from "../trabajos/modales-trabajo";
-import { pdfVistaPrevia, precargarFirmaPdf } from "./vista-previa-pdf";
+import {
+  pdfVistaPrevia,
+  precargarLogoPdf,
+} from "./vista-previa-pdf";
 import {
   cerrarAction,
   cerrarOtAction,
@@ -66,38 +69,31 @@ const ETAPA: Record<(typeof ETAPAS_FOTO)[number], string> = {
 };
 
 const TITULO: Record<Modo, string> = {
-  registrar: "Registro de intervención · Reporte de mantenimiento",
-  cerrar: "Cerrar parada · Reporte de mantenimiento",
-  editar: "Editar reporte de mantenimiento",
-  ot: "Cierre de OT · Reporte de mantenimiento completo",
+  registrar: "Registro de intervención",
+  cerrar: "Registro de intervención",
+  editar: "Registro de intervención",
+  ot: "Registro de intervención · cierre de OT",
 };
 
-// Cada foto viaja con su etapa y descripción; las ranuras sin archivo se descartan y las fotos se reducen.
-function conFotosF40(enviar: (fd: FormData) => void) {
-  return async (fd: FormData) => {
-    const archivos = fd.getAll("fotos");
-    const etapas = fd.getAll("fotoEtapa");
-    const descripciones = fd.getAll("fotoDescripcion");
-    for (const c of ["fotos", "fotoEtapa", "fotoDescripcion"]) fd.delete(c);
-    for (const [i, f] of archivos.entries()) {
-      if (!(f instanceof File) || f.size === 0) continue;
-      fd.append("fotos", await comprimirImagen(f));
-      fd.append("fotoEtapa", String(etapas[i] ?? "DESPUES"));
-      fd.append("fotoDescripcion", String(descripciones[i] ?? ""));
-    }
-    startTransition(() => enviar(fd));
-  };
-}
-
-// React 19 reinicia un <form action> tras cada respuesta: los <select> controlados quedan en «Elige…»
-// y el reintento sale vacío. Con onSubmit el formulario no se reinicia.
-export function alEnviar(enviar: (fd: FormData) => void) {
-  return (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    enviar(
-      new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter),
-    );
-  };
+// Cada foto viaja con su etapa y descripción; las ranuras sin archivo se descartan y las fotos se
+// reducen (en paralelo). Corre después de validar: si algo falla, no se procesa ninguna foto.
+async function conFotosF40(fd: FormData) {
+  const archivos = fd.getAll("fotos");
+  const etapas = fd.getAll("fotoEtapa");
+  const descripciones = fd.getAll("fotoDescripcion");
+  for (const c of ["fotos", "fotoEtapa", "fotoDescripcion"]) fd.delete(c);
+  const llenas = archivos.flatMap((f, i) =>
+    f instanceof File && f.size > 0 ? [{ f, i }] : [],
+  );
+  const reducidas = await Promise.all(
+    llenas.map(({ f }) => comprimirImagen(f)),
+  );
+  llenas.forEach(({ i }, k) => {
+    fd.append("fotos", reducidas[k]);
+    fd.append("fotoEtapa", String(etapas[i] ?? "DESPUES"));
+    fd.append("fotoDescripcion", String(descripciones[i] ?? ""));
+  });
+  return fd;
 }
 
 const json = <T,>(v: string | undefined, porDefecto: T): T => {
@@ -181,7 +177,6 @@ export function ModalF40({
         ancho
         confirmarSalida
         titulo={TITULO[modo]}
-        descripcion={`Formato SGIF-FOR-MTTO-40 · Versión 00 · N° ${intervencion?.codigo ?? "se asigna al guardar"}`}
       >
         <FormF40
           key={m.vez}
@@ -223,12 +218,36 @@ function FormF40({
   }[modo];
   // Registrar y cerrar OT piden también la parada y el responsable (no hay una intervención abierta antes).
   const nueva = modo === "registrar" || modo === "ot";
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
+  // Equipo del formulario: el de la intervención, el del backlog (OT) o el elegido (registrar).
+  const equipoDe = (id: string) =>
+    opciones.equipos.find(
+      (x) =>
+        x.id === (p?.equipoId ?? id) ||
+        (!!backlog && x.codigo === backlog.equipo),
+    );
+  // Mismas reglas que el servidor: el esquema Zod del modo, más la del horómetro (necesita el medidor del equipo).
+  const validar = (fd: FormData) => {
+    const { objeto } = leerF40Modo(fd, modo);
+    const errores = erroresZod(ESQUEMAS_F40[modo], objeto);
+    const horometro = errorHorometroFin(
+      p?.horometroInicio ?? String(fd.get("horometroInicio") ?? ""),
+      String(fd.get("horometroFin") ?? ""),
+      equipoDe(String(fd.get("equipoId") ?? ""))?.tipoMedidor,
+    );
+    if (horometro && !errores.horometroFin) errores.horometroFin = horometro;
+    return errores;
+  };
+  const f = useFormulario<EstadoIntervencion>({
     accion,
-    onCerrar,
-    true,
-  );
-  const e = estado.errores ?? {};
+    onListo: onCerrar,
+    refrescar: true,
+    validar,
+    preparar: conFotosF40,
+    // 4 y 6: el error de la diferencia (mínimo 1, máximo 24 en horas) sale mientras se escribe.
+    alInstante: ["horometroInicio", "horometroFin"],
+  });
+  const { estado, pendiente } = f;
+  const e = f.errores;
   const tecnico = yo.rol === "TECNICO";
   const editando = modo === "editar" && p;
   // Valores: los devueltos tras un error, o los guardados (editar), o los de la parada abierta.
@@ -249,11 +268,12 @@ function FormF40({
     lugar: p?.lugar ?? "",
     frente: p?.frente ?? "",
     areaParada: p?.areaParada ?? "",
+    areaParadaOtro: p?.areaParadaOtro ?? "",
     areaDemora: p?.areaDemora ?? "",
+    areaDemoraOtro: p?.areaDemoraOtro ?? "",
     supervisorId: p?.supervisorId ?? "",
     sistemaOtro: p?.sistemas.find((s) => s.sistemaId === null)?.nombre ?? "",
     observaciones: p?.observaciones ?? "",
-    hallazgo: p?.hallazgo ?? "",
     sistemas: JSON.stringify(
       p?.sistemas.flatMap((s) => (s.sistemaId ? [s.sistemaId] : [])) ?? [],
     ),
@@ -301,6 +321,14 @@ function FormF40({
       : [{ material: "", cantidad: "", unidad: "", observacion: "" }];
   });
   const [ranuras, setRanuras] = useState(1);
+  const [areaParada, setAreaParada] = useState(v.areaParada);
+  const [areaDemora, setAreaDemora] = useState(v.areaDemora);
+  // «Generar backlog» aparece cuando hay observaciones (por ahora es solo maqueta: no se envía).
+  const [hayObservaciones, setHayObservaciones] = useState(
+    v.observaciones.trim() !== "",
+  );
+  // 19. Sin marcar, no se piden fotos; al editar, sale marcado si ya tiene fotos.
+  const [conFotos, setConFotos] = useState((p?.fotos.length ?? 0) > 0);
   const [pendientes, setPendientes] = useState(() => {
     const x = json<string[]>(v.pendientes, []);
     return x.length ? x : [""];
@@ -320,26 +348,21 @@ function FormF40({
   const supervisor = opciones.supervisores.find((x) => x.id === supervisorId);
   const supervisorSinFirma = supervisor && !supervisor.tieneFirma;
 
-  // «Previsualizar PDF» se habilita cuando lo obligatorio está lleno (los campos con required, un sistema y una tarea).
-  const form = useRef<HTMLFormElement>(null);
+  // «Previsualizar PDF» se habilita cuando el formulario pasa la validación (sin mostrar errores aún).
+  const form = f.ref;
   const [completo, setCompleto] = useState(false);
   const revisar = () => {
-    const f = form.current;
-    if (!f) return;
-    const fd = new FormData(f);
-    const lleno = (c: string) =>
-      fd.getAll(c).some((x) => typeof x === "string" && x.trim() !== "");
-    setCompleto(
-      f.checkValidity() &&
-        (lleno("sistemas") || lleno("sistemaOtro")) &&
-        lleno("tareaDescripcion"),
-    );
+    const el = form.current;
+    if (el) setCompleto(Object.keys(validar(new FormData(el))).length === 0);
   };
-  // Tras cada render (filas que se agregan o quitan, motivo que muestra otros campos).
-  useEffect(revisar);
-  // La vista previa lleva la firma propia: se pide al abrir el formulario, no al hacer clic.
+  // Tras cada render (filas que se agregan o quitan, motivo que muestra otros campos), ya pintado.
   useEffect(() => {
-    if (yo.personaId) precargarFirmaPdf();
+    const id = requestAnimationFrame(revisar);
+    return () => cancelAnimationFrame(id);
+  });
+  // La vista previa lleva la firma propia y el logo: se piden al abrir el formulario, no al hacer clic.
+  useEffect(() => {
+    precargarLogoPdf();
   }, [yo.personaId]);
 
   // Vista previa: se arma en el navegador (sin guardar ni enviar nada) y se abre en otra pestaña.
@@ -387,11 +410,15 @@ function FormF40({
 
   return (
     <form
-      ref={form}
-      onSubmit={alEnviar(conFotosF40(enviar))}
-      onInput={revisar}
-      onChange={revisar}
-      noValidate
+      {...f.form}
+      onInput={(ev: FormEvent<HTMLFormElement>) => {
+        f.form.onInput(ev);
+        revisar();
+      }}
+      onChange={(ev: FormEvent<HTMLFormElement>) => {
+        f.form.onChange(ev);
+        revisar();
+      }}
     >
       <Clave />
       {p && <input type="hidden" name="intervencionId" value={p.id} />}
@@ -403,8 +430,14 @@ function FormF40({
         </p>
       )}
       {backlog && <input type="hidden" name="backlogId" value={backlog.id} />}
-      <div className="grid gap-5 p-6 lg:grid-cols-2">
+      <div className="grid gap-4 p-4 sm:gap-5 sm:p-6 lg:grid-cols-2">
         <Seccion n="1–2" titulo="Identificación del equipo">
+          {p && (
+            <p className="text-sm sm:col-span-2">
+              N° de reporte:{" "}
+              <span className="font-mono font-semibold">{p.codigo}</span>
+            </p>
+          )}
           {modo === "ot" ? (
             <p className="text-sm sm:col-span-2">
               <span className="font-mono font-semibold">{backlog?.equipo}</span>{" "}
@@ -610,7 +643,7 @@ function FormF40({
               <Campo
                 id="engraseGrasaId"
                 label="Tipo de grasa"
-                error={e["engrase.tipoGrasaId"] ?? e.engrase}
+                error={e.engrase}
               >
                 <select
                   id="engraseGrasaId"
@@ -733,34 +766,28 @@ function FormF40({
               className={campo}
             />
           </Campo>
-          <Campo
+          <SelectorResponsable
             id="areaParada"
             label="12. Responsable de la parada"
+            otro="Otro responsable de la parada"
+            opciones={RESPONSABLES_PARADA}
+            valor={areaParada}
+            onCambio={setAreaParada}
+            valorOtro={v.areaParadaOtro}
             error={e.areaParada}
-          >
-            <input
-              id="areaParada"
-              name="areaParada"
-              required
-              maxLength={120}
-              defaultValue={v.areaParada}
-              className={campo}
-            />
-          </Campo>
-          <Campo
+            errorOtro={e.areaParadaOtro}
+          />
+          <SelectorResponsable
             id="areaDemora"
             label="13. Responsable de la demora"
+            otro="Otro responsable de la demora"
+            opciones={RESPONSABLES_DEMORA}
+            valor={areaDemora}
+            onCambio={setAreaDemora}
+            valorOtro={v.areaDemoraOtro}
             error={e.areaDemora}
-          >
-            <input
-              id="areaDemora"
-              name="areaDemora"
-              required
-              maxLength={120}
-              defaultValue={v.areaDemora}
-              className={campo}
-            />
-          </Campo>
+            errorOtro={e.areaDemoraOtro}
+          />
           <Campo
             id="frente"
             label="14. Proyecto / frente de trabajo"
@@ -778,13 +805,13 @@ function FormF40({
         </Seccion>
 
         <Seccion
-          n="15–16"
+          n="15"
           completa
-          titulo={`Tareas realizadas y observaciones (hasta ${MAX_TAREAS} tareas)`}
+          titulo={`Tareas realizadas (hasta ${MAX_TAREAS})`}
         >
           <div className="flex flex-col gap-2 sm:col-span-2">
             {tareas.map((t, i) => (
-              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <div key={i} className="grid grid-cols-[1fr_auto] gap-2">
                 <input
                   name="tareaDescripcion"
                   aria-label={`Tarea ${i + 1}`}
@@ -803,7 +830,11 @@ function FormF40({
                 </button>
               </div>
             ))}
-            {e.tareas && <p className="text-sm text-bad">{e.tareas}</p>}
+            {e.tareas && (
+              <p data-error role="alert" className="text-sm text-bad">
+                {e.tareas}
+              </p>
+            )}
             {tareas.length < MAX_TAREAS && (
               <button
                 type="button"
@@ -814,6 +845,9 @@ function FormF40({
               </button>
             )}
           </div>
+        </Seccion>
+
+        <Seccion n="16" completa titulo="Observaciones generales">
           <Campo
             id="observaciones"
             label="16. Observaciones generales"
@@ -827,26 +861,20 @@ function FormF40({
               rows={3}
               maxLength={3000}
               defaultValue={v.observaciones}
+              onChange={(ev) =>
+                setHayObservaciones(ev.currentTarget.value.trim() !== "")
+              }
               className={campo}
             />
           </Campo>
-          <Campo
-            id="hallazgo"
-            label="Hallazgo"
-            opcional
-            ancho
-            error={e.hallazgo}
-            ayuda="Algo que hay que corregir después: luego puedes pasarlo a backlog."
-          >
-            <textarea
-              id="hallazgo"
-              name="hallazgo"
-              rows={2}
-              maxLength={1000}
-              defaultValue={v.hallazgo}
-              className={campo}
-            />
-          </Campo>
+          {hayObservaciones && (
+            // Maqueta: todavía no hace nada (sin name, no se envía).
+            <label className="animar-aparecer flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" />
+              Generar backlog
+              <span className="text-xs text-muted">(próximamente)</span>
+            </label>
+          )}
         </Seccion>
 
         <Seccion
@@ -858,7 +886,7 @@ function FormF40({
             {materiales.map((x, i) => (
               <div
                 key={i}
-                className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem_1fr_auto]"
+                className="grid grid-cols-2 gap-2 rounded-lg border border-border p-2 sm:grid-cols-[1fr_5rem_5rem_1fr_auto] sm:border-0 sm:p-0"
               >
                 <input
                   name="material"
@@ -866,7 +894,7 @@ function FormF40({
                   placeholder="Material / repuesto"
                   maxLength={200}
                   defaultValue={x.material}
-                  className={campo}
+                  className={`${campo} col-span-2 sm:col-span-1`}
                 />
                 <input
                   name="materialCantidad"
@@ -890,20 +918,24 @@ function FormF40({
                   placeholder="Observaciones"
                   maxLength={200}
                   defaultValue={x.observacion}
-                  className={campo}
+                  className={`${campo} col-span-2 sm:col-span-1`}
                 />
                 <button
                   type="button"
                   onClick={() =>
                     setMateriales((m) => m.filter((_, k) => k !== i))
                   }
-                  className={boton.fantasma}
+                  className={`${boton.fantasma} col-span-2 justify-self-end sm:col-span-1`}
                 >
                   Quitar
                 </button>
               </div>
             ))}
-            {e.materiales && <p className="text-sm text-bad">{e.materiales}</p>}
+            {e.materiales && (
+              <p data-error role="alert" className="text-sm text-bad">
+                {e.materiales}
+              </p>
+            )}
             {materiales.length < MAX_MATERIALES && (
               <button
                 type="button"
@@ -1083,7 +1115,9 @@ function FormF40({
                 </div>
               ))}
               {e.pendientes && (
-                <p className="text-sm text-bad">{e.pendientes}</p>
+                <p data-error role="alert" className="text-sm text-bad">
+                  {e.pendientes}
+                </p>
               )}
               {pendientes.length < 10 && (
                 <button
@@ -1204,40 +1238,81 @@ function FormF40({
         </Seccion>
 
         <Seccion n="19" titulo="Anexos · evidencia fotográfica">
-          {editando && p.fotos.length > 0 && (
-            <div className="flex flex-wrap gap-3 sm:col-span-2">
-              {p.fotos.map((f, i) => (
-                <label key={f.id} className="flex flex-col gap-1 text-sm">
-                  {f.url && (
-                    // eslint-disable-next-line @next/next/no-img-element -- URL firmada de vida corta
-                    <img
-                      src={f.url}
-                      alt={`Foto ${i + 1} (${ETAPA[f.etapa]})`}
-                      className="size-24 rounded-lg border border-border object-cover"
-                    />
-                  )}
-                  <span className="flex items-center gap-1.5">
-                    <input type="checkbox" name="quitarFotos" value={f.id} />
-                    Quitar foto {i + 1} ({ETAPA[f.etapa]})
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {Array.from(
-            { length: Math.min(ranuras, Math.max(restantesFotos, 0)) },
-            (_, i) => (
-              <RanuraFoto key={i} i={i} />
-            ),
-          )}
-          {ranuras < restantesFotos && (
-            <button
-              type="button"
-              onClick={() => setRanuras((n) => n + 1)}
-              className={`${boton.secundario} self-start`}
-            >
-              + Otra foto
-            </button>
+          <label className="flex items-center gap-2 text-sm font-medium sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={conFotos}
+              onChange={(ev) => {
+                const marcar = ev.currentTarget.checked;
+                // Quitarlo con fotos guardadas las borra al guardar: se confirma.
+                if (
+                  !marcar &&
+                  editando &&
+                  p.fotos.length > 0 &&
+                  !window.confirm(
+                    `Se quitarán las ${p.fotos.length} foto(s) guardadas al guardar. ¿Continuar?`,
+                  )
+                ) {
+                  return;
+                }
+                setConFotos(marcar);
+              }}
+            />
+            Tiene evidencia fotográfica
+          </label>
+          {!conFotos ? (
+            <>
+              <p className="text-sm text-muted sm:col-span-2">
+                Sin fotos: el reporte se guarda sin anexos.
+              </p>
+              {editando &&
+                p.fotos.map((x) => (
+                  <input
+                    key={x.id}
+                    type="hidden"
+                    name="quitarFotos"
+                    value={x.id}
+                  />
+                ))}
+            </>
+          ) : (
+            <>
+              {editando && p.fotos.length > 0 && (
+                <div className="flex flex-wrap gap-3 sm:col-span-2">
+                  {p.fotos.map((x, i) => (
+                    <label key={x.id} className="flex flex-col gap-1 text-sm">
+                      {x.url && (
+                        // eslint-disable-next-line @next/next/no-img-element -- URL firmada de vida corta
+                        <img
+                          src={x.url}
+                          alt={`Foto ${i + 1} (${ETAPA[x.etapa]})`}
+                          className="size-24 rounded-lg border border-border object-cover"
+                        />
+                      )}
+                      <span className="flex items-center gap-1.5">
+                        <input type="checkbox" name="quitarFotos" value={x.id} />
+                        Quitar foto {i + 1} ({ETAPA[x.etapa]})
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              {Array.from(
+                { length: Math.min(ranuras, Math.max(restantesFotos, 0)) },
+                (_, i) => (
+                  <RanuraFoto key={i} i={i} />
+                ),
+              )}
+              {ranuras < restantesFotos && (
+                <button
+                  type="button"
+                  onClick={() => setRanuras((n) => n + 1)}
+                  className={`${boton.secundario} self-start`}
+                >
+                  + Otra foto
+                </button>
+              )}
+            </>
           )}
         </Seccion>
 
@@ -1251,9 +1326,12 @@ function FormF40({
           </label>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-4 py-3 sm:gap-3 sm:px-6 sm:py-4">
         {(previa.error ?? estado.error) && (
-          <p className="mr-auto text-sm text-bad" aria-live="polite">
+          <p
+            className="w-full text-sm text-bad sm:mr-auto sm:w-auto"
+            aria-live="polite"
+          >
             {previa.error ?? estado.error}
           </p>
         )}
@@ -1381,15 +1459,17 @@ function FormVb({
   modo: "aprobar" | "observar";
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
-    vbAction,
-    onCerrar,
-    true,
-  );
-  const e = estado.errores ?? {};
+  const f = useFormulario<EstadoIntervencion>({
+    accion: vbAction,
+    onListo: onCerrar,
+    refrescar: true,
+    validar: (fd) => erroresZod(vbSchema, Object.fromEntries(fd)),
+  });
+  const { estado, pendiente } = f;
+  const e = f.errores;
   const observar = modo === "observar";
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <Clave />
       <input type="hidden" name="intervencionId" value={p.id} />
       <input type="hidden" name="aprobar" value={observar ? "no" : "si"} />
@@ -1461,12 +1541,13 @@ export function ModalEliminar({
 }
 
 function FormEliminar({ id, onCerrar }: { id: string; onCerrar: () => void }) {
-  const [estado, enviar, pendiente] = useAccionModal<EstadoIntervencion>(
-    eliminarAction,
-    onCerrar,
-  );
+  const f = useFormulario<EstadoIntervencion>({
+    accion: eliminarAction,
+    onListo: onCerrar,
+  });
+  const { estado, pendiente } = f;
   return (
-    <form action={enviar}>
+    <form {...f.form}>
       <input type="hidden" name="intervencionId" value={id} />
       <PieFormulario
         estado={estado}
@@ -1476,5 +1557,73 @@ function FormEliminar({ id, onCerrar }: { id: string; onCerrar: () => void }) {
         onCerrar={onCerrar}
       />
     </form>
+  );
+}
+
+// 12 y 13: lista fija; «Otros» abre un campo con su propia etiqueta (como «Otro motivo»).
+function SelectorResponsable({
+  id,
+  label,
+  otro,
+  opciones,
+  valor,
+  onCambio,
+  valorOtro,
+  error,
+  errorOtro,
+}: {
+  id: string;
+  label: string;
+  otro: string;
+  opciones: Record<string, string>;
+  valor: string;
+  onCambio: (v: string) => void;
+  valorOtro: string;
+  error?: string;
+  errorOtro?: string;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Campo id={id} label={label} error={error}>
+        <select
+          id={id}
+          name={id}
+          required
+          value={valor}
+          onChange={(ev) => onCambio(ev.currentTarget.value)}
+          aria-invalid={error ? true : undefined}
+          className={campo}
+        >
+          <option value="">Elige…</option>
+          {Object.entries(opciones).map(([k, t]) => (
+            <option key={k} value={k}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      {valor === "OTROS" && (
+        <div className="animar-aparecer rounded-xl border border-dashed border-border-strong bg-surface-2/60 p-3">
+          <label htmlFor={`${id}Otro`} className={etiqueta}>
+            {otro}
+          </label>
+          <input
+            id={`${id}Otro`}
+            name={`${id}Otro`}
+            required
+            maxLength={80}
+            defaultValue={valorOtro}
+            aria-invalid={errorOtro ? true : undefined}
+            className={campo}
+            autoFocus
+          />
+          {errorOtro && (
+            <p data-error role="alert" className="mt-1.5 text-sm text-bad">
+              {errorOtro}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

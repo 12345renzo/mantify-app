@@ -22,7 +22,7 @@ export default function TarifasPage() {
       <Suspense
         fallback={
           <div className="grid gap-6 md:grid-cols-2">
-            <Esqueleto alto="h-56" />
+            <Esqueleto alto="h-56" cargando="Cargando tarifas…" />
             <Esqueleto alto="h-56" />
           </div>
         }

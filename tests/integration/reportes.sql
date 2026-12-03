@@ -17,12 +17,14 @@ begin
   select id into v_plan from public.planes where codigo = 'ESTANDAR';
   insert into public.empresas (nombre, ruc, slug, plan_id) values ('Rp A', '20666666661', 'rp-a-x', v_plan) returning id into a;
   insert into public.empresas (nombre, ruc, slug, plan_id) values ('Rp B', '20666666662', 'rp-b-x', v_plan) returning id into b;
+  -- Toda persona lleva cargo (trigger persona_cargo).
+  insert into public.cargos (empresa_id, nombre) values (a, 'Mecánico'), (b, 'Mecánico');
   insert into public.membresias (empresa_id, plan_id, fecha_inicio, fecha_fin, monto) values (a, v_plan, current_date - 1, current_date + 29, 380), (b, v_plan, current_date - 1, current_date + 29, 380);
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Ana', 'Plan') returning id into pa_plan;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Tito', 'Tec') returning id into pa_tec;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Otro', 'Tec') returning id into pa_otro;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Gina', 'Ger') returning id into pa_ger;
-  insert into public.personas (empresa_id, nombres, apellidos) values (b, 'Beto', 'B') returning id into pb;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Ana', 'Plan', (select id from public.cargos where empresa_id = a)) returning id into pa_plan;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Tito', 'Tec', (select id from public.cargos where empresa_id = a)) returning id into pa_tec;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Otro', 'Tec', (select id from public.cargos where empresa_id = a)) returning id into pa_otro;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Gina', 'Ger', (select id from public.cargos where empresa_id = a)) returning id into pa_ger;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (b, 'Beto', 'B', (select id from public.cargos where empresa_id = b)) returning id into pb;
   insert into auth.users (id, email) values (ua_plan, 'rp.a@x.pe'), (ua_tec, 'rt.a@x.pe'), (ua_ger, 'rg.a@x.pe'), (ub, 'rp.b@x.pe');
   insert into auth.sessions (id, user_id) values (sa_plan, ua_plan), (sa_tec, ua_tec), (sa_ger, ua_ger), (sb, ub);
   insert into public.usuarios (id, empresa_id, persona_id, rol, correo) values
@@ -71,13 +73,13 @@ begin
   -- Paradas: una abierta de Tito y una cerrada hoy (3 h) en A; una abierta en B.
   insert into public.motivos_parada (empresa_id, codigo, nombre) values (a, 'MCI', 'Correctivo') returning id into mci;
   insert into public.motivos_parada (empresa_id, codigo, nombre) values (b, 'MCI', 'Correctivo') returning id into mci_b;
-  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_id)
-    values (a, 'RS-1', e2, mci, false, now() - interval '2 hours', 500, pa_tec);
-  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo,
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, tipo_parada, inicio, horometro_inicio, responsable_id)
+    values (a, 'RS-1', e2, mci, false, 'NO_PLANIFICADA', now() - interval '2 hours', 500, pa_tec);
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, tipo_parada, inicio, horometro_inicio, responsable_externo,
       estado, fin, horometro_fin, descripcion, cerrado_por, cerrado_en)
-    values (a, 'RS-2', e1, mci, false, now() - interval '4 hours', 990, 'Contratista', 'CERRADA', now() - interval '1 hour', 993, 'Cambio', ua_plan, now());
-  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, inicio, horometro_inicio, responsable_externo)
-    values (b, 'RS-B', eb, mci_b, false, now() - interval '1 hour', 10, 'Externo B');
+    values (a, 'RS-2', e1, mci, false, 'NO_PLANIFICADA', now() - interval '4 hours', 990, 'Contratista', 'CERRADA', now() - interval '1 hour', 993, 'Cambio', ua_plan, now());
+  insert into public.intervenciones (empresa_id, codigo, equipo_id, motivo_id, es_planificado, tipo_parada, inicio, horometro_inicio, responsable_externo)
+    values (b, 'RS-B', eb, mci_b, false, 'NO_PLANIFICADA', now() - interval '1 hour', 10, 'Externo B');
 
   -- 1. Planificador A: cada lista coincide con la consulta directa al módulo.
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated","session_id":"%s"}', ua_plan, sa_plan), true);
@@ -137,8 +139,8 @@ begin
   v_j := public.exportar_empresa(a, false);
   execute 'reset role';
   select count(*) into v_n from public.backlogs where empresa_id = a;
-  v_res := v_res || format('5 json backlogs %s (esperado %s), personas %s (esperado 4), sin pagos=%s; ',
-    jsonb_array_length(v_j->'tablas'->'backlogs'), v_n, jsonb_array_length(v_j->'tablas'->'personas'), not (v_j->'tablas' ? 'pagos'));
+  v_res := v_res || format('5 json backlogs %s (esperado %s), personas %s (esperado 4), cargos %s (esperado 1), sin pagos=%s; ',
+    jsonb_array_length(v_j->'tablas'->'backlogs'), v_n, jsonb_array_length(v_j->'tablas'->'personas'), jsonb_array_length(v_j->'tablas'->'cargos'), not (v_j->'tablas' ? 'pagos'));
   v_res := v_res || case when v_j::text like '%' || b || '%' or v_j::text like '%RB-B%' or v_j::text like '%encrypted_password%'
     then '5b FALLO aparece B o un secreto; ' else '5b ok nada de B ni secretos; ' end;
   execute 'set local role authenticated';

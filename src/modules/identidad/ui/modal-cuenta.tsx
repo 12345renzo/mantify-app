@@ -52,6 +52,7 @@ export function ModalCuenta({
       <Modal
         abierto={abierto}
         onCerrar={cerrar}
+        confirmarSalida
         titulo={titulo}
         descripcion={descripcion}
       >

@@ -8,16 +8,33 @@ const opcional = (max: number) =>
     .max(max)
     .transform((v) => (v === "" ? null : v));
 
+// Campos del formulario de empresa, en el orden en que los lee la action (y el navegador para validar).
+export const CAMPOS_EMPRESA = [
+  "nombre",
+  "razonSocial",
+  "ruc",
+  "correoContacto",
+  "planId",
+  "diasGracia",
+];
+
 export const crearEmpresaSchema = z.object({
   nombre: z.string().trim().min(2, "Escribe el nombre comercial.").max(120),
-  razonSocial: opcional(160),
+  razonSocial: z
+    .string()
+    .trim()
+    .min(2, "Escribe la razón social.")
+    .max(160, "Máximo 160 caracteres."),
   ruc: z
     .string()
     .trim()
     .regex(/^\d{11}$/, "El RUC debe tener 11 dígitos."),
+  // Ahí llegan los avisos de vencimiento: obligatorio.
   correoContacto: z
-    .union([z.literal(""), z.email("Correo no válido.").max(160)])
-    .transform((v) => (v === "" ? null : v)),
+    .string()
+    .trim()
+    .min(1, "Escribe el correo de contacto.")
+    .pipe(z.email("Correo no válido.").max(160, "Máximo 160 caracteres.")),
   planId: z.uuid("Elige un plan."),
   diasGracia: z.coerce
     .number()

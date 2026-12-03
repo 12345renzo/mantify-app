@@ -6,10 +6,7 @@ import {
   empresaDeTrabajo,
   exigirPermiso,
 } from "@/modules/identidad/application/acceso";
-import {
-  crearBacklog,
-  revisarImagenes,
-} from "@/modules/trabajos/application/casos-uso";
+import { revisarImagenes } from "@/modules/trabajos/application/casos-uso";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
 import {
@@ -19,7 +16,6 @@ import {
   type FechaISO,
 } from "@/shared/kernel/fechas";
 import { err, ok, type Result } from "@/shared/kernel/result";
-import { crearPdf } from "@/shared/exportar/pdf";
 import { webpAJpeg } from "@/shared/exportar/imagenes-pdf";
 import { crearXlsx } from "@/shared/exportar/xlsx";
 import {
@@ -41,10 +37,11 @@ import {
   revisarIntervencion,
   type TramoIntervencion,
 } from "../domain/revision-intervencion";
-import { pdfF40 } from "./pdf-f40";
-import { hojasMensual, pdfDiario } from "./reportes";
+import { FORMATO_F40, pdfF40 } from "./pdf-f40";
+import { rutaLogo } from "@/shared/kernel/logo-empresa";
+import { pdfDiario } from "./pdf-diario";
+import { hojasMensual } from "./reportes";
 import type {
-  BacklogHallazgoEntrada,
   CerrarEntrada,
   CerrarOtEntrada,
   EditarEntrada,
@@ -72,6 +69,8 @@ async function contexto<T = undefined>(
   repos: Pick<ReposIntervenciones, "trabajos">,
   soloPlanificacion = false,
   cargar?: (empresaId: string) => Promise<T>,
+  // La página puede pedirla antes, a la vez que la sesión (RLS solo deja ver la propia).
+  empresaPrecargada?: ReturnType<ReposIntervenciones["trabajos"]["lector"]["empresa"]>,
 ) {
   const permiso = exigirPermiso(actor, accion, "intervenciones");
   if (!permiso.ok) return permiso;
@@ -81,7 +80,7 @@ async function contexto<T = undefined>(
   const empresaId = empresaDeTrabajo(permiso.value, null);
   if (!empresaId.ok) return empresaId;
   const [empresa, extra] = await Promise.all([
-    repos.trabajos.lector.empresa(empresaId.value),
+    empresaPrecargada ?? repos.trabajos.lector.empresa(empresaId.value),
     cargar?.(empresaId.value),
   ]);
   return ok({
@@ -145,7 +144,6 @@ export type VistaIntervencion = {
   edita: boolean;
   valida: boolean;
   elimina: boolean;
-  creaBacklog: boolean;
   ahora: FechaHora;
   hoy: FechaISO;
 };
@@ -157,6 +155,7 @@ export async function verIntervencion(
   ahora: Date = new Date(),
   // La página puede pedirla antes, a la vez que la sesión (RLS ya filtra por usuario).
   precargada?: Promise<IntervencionDetalle | null>,
+  empresaPrecargada?: ReturnType<ReposIntervenciones["trabajos"]["lector"]["empresa"]>,
 ): Promise<Result<VistaIntervencion | null>> {
   const c = await contexto(
     actor,
@@ -164,6 +163,7 @@ export async function verIntervencion(
     repos,
     false,
     () => precargada ?? repos.lector.obtener(id),
+    empresaPrecargada,
   );
   if (!c.ok) return c;
   const p = c.value.extra;
@@ -176,7 +176,6 @@ export async function verIntervencion(
     edita: escribe && p.estado === "CERRADA" && puedeCorregir(c.value.actor, p),
     valida: puedeValidar(c.value.actor, p),
     elimina: exigirPermiso(c.value.actor, "dar_baja", "intervenciones").ok,
-    creaBacklog: escribe && p.hallazgo !== null && p.backlog === null,
     ahora: ahoraEn(c.value.empresa.zonaHoraria, ahora),
     hoy: hoyEn(c.value.empresa.zonaHoraria, ahora),
   });
@@ -539,55 +538,17 @@ export async function eliminarIntervencion(
   return repos.intervenciones.eliminar(id);
 }
 
-// El hallazgo pasa a la bandeja de trabajos como backlog con origen PARADA (uno por parada: clave = id).
-export async function backlogDesdeHallazgo(
-  actor: Actor | null,
-  entrada: BacklogHallazgoEntrada,
-  repos: ReposIntervenciones,
-  ahora: Date = new Date(),
-): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "crear", repos, false, () =>
-    repos.lector.obtener(entrada.intervencionId, false),
-  );
-  if (!c.ok) return c;
-  const p = c.value.extra;
-  if (!p) return noEncontrada();
-  if (!p.hallazgo || p.backlog) {
-    return err(new DomainError("VALIDATION", "intervencion_no_valida"));
-  }
-  return crearBacklog(
-    actor,
-    {
-      equipoId: p.equipoId,
-      sistemaId: null,
-      componente: entrada.componente,
-      criticidad: entrada.criticidad,
-      descripcion: `${p.hallazgo} (${p.codigo})`.slice(0, 1000),
-      fechaObservacion: fechaDe(p.fin ?? p.inicio),
-      fechaProgramada: hoyEn(c.value.empresa.zonaHoraria, ahora),
-      costoEstimado: 0,
-      clave: p.id,
-      intervencionId: p.id,
-    },
-    [],
-    repos.trabajos,
-    ahora,
-  );
-}
-
 export type ResumenImportacion = {
   creadas: number;
   // Ya importadas antes (mismo ID de importación): no se duplican.
   repetidas: number;
   conCruce: number;
-  backlogs: number;
   errores: ErrorFila[];
 };
 
 const MOTIVO_BASE = {
   EQUIPO: "No hay un equipo con ese código. Impórtalo primero en Equipos.",
   MOTIVO: "No hay un motivo de parada activo con ese código o nombre.",
-  AREA: "No hay un área activa con ese nombre y tipo.",
   DUPLICADO: "Ya hay una parada del mismo equipo, motivo y hora.",
   DATOS: "Algún dato no es válido para guardar.",
 } as const;
@@ -612,7 +573,6 @@ export async function importarIntervenciones(
     creadas: 0,
     repetidas: 0,
     conCruce: 0,
-    backlogs: 0,
     errores: [...prep.errores],
   };
   if (prep.validas.length) {
@@ -625,7 +585,6 @@ export async function importarIntervenciones(
       else {
         resumen.creadas++;
         if (x.cruce) resumen.conCruce++;
-        if (x.backlog) resumen.backlogs++;
       }
     }
   }
@@ -637,22 +596,27 @@ export type Archivo = { nombre: string; tipo: string; bytes: Uint8Array };
 
 // PDF del día: las mismas filas que la tabla del reporte diario. El tope de filas lo pone la base (5000),
 // así la generación (síncrona, sin red) siempre termina en poco tiempo.
+// Reporte diario en PDF (formato de cortes/pdf/reporteDIA.pdf). `perfil` (empresa y nombre de quien lo
+// emite) se pide en paralelo con el reporte: un solo viaje más en paralelo, no en fila.
 export async function exportarDiario(
   actor: Actor | null,
   fecha: FechaISO,
   repos: Pick<ReposIntervenciones, "lector">,
+  perfil: Promise<{ empresa: string | null; nombre: string | null }>,
 ): Promise<Result<Archivo>> {
-  const r = await reporteIntervenciones(
-    actor,
-    { desde: fecha, hasta: fecha },
-    repos,
-  );
+  const [r, p] = await Promise.all([
+    reporteIntervenciones(actor, { desde: fecha, hasta: fecha }, repos),
+    perfil,
+  ]);
   if (!r.ok) return r;
-  const empresa = await repos.lector.nombreEmpresa(actor!.empresaId!);
   return ok({
-    nombre: `intervenciones-${fecha}.pdf`,
+    nombre: `reporte-diario-${fecha}.pdf`,
     tipo: "application/pdf",
-    bytes: crearPdf(pdfDiario(empresa, fecha, r.value)),
+    bytes: pdfDiario(
+      { empresa: p.empresa ?? "", emitidoPor: p.nombre },
+      fecha,
+      r.value,
+    ),
   });
 }
 
@@ -689,17 +653,29 @@ export async function exportarF40(
   if (!p) return noEncontrada();
   if (p.estado !== "CERRADA")
     return err(new DomainError("VALIDATION", "abierta"));
-  const [empresa, archivos] = await Promise.all([
-    repos.lector.nombreEmpresa(permiso.value.empresaId!),
-    repos.lector.archivos([
-      ...p.firmas.map((f) => f.ruta),
-      ...p.fotos.map((f) => f.ruta),
-    ]),
+  // Todo a la vez: nombre de la empresa, casillas, firmas, fotos y el logo (si no hay, no está en el mapa).
+  const empresaId = permiso.value.empresaId!;
+  const logo = rutaLogo(empresaId);
+  const [empresa, catalogos, archivos] = await Promise.all([
+    repos.lector.nombreEmpresa(empresaId),
+    repos.lector.catalogosPdf(empresaId),
+    repos.lector
+      .archivos([
+        ...p.firmas.map((f) => f.ruta),
+        ...p.fotos.map((f) => f.ruta),
+        logo,
+      ])
+      .then(webpAJpeg),
   ]);
   return ok({
-    nombre: `${p.codigo}-SGIF-FOR-MTTO-40.pdf`,
+    nombre: `${p.codigo}-${FORMATO_F40}.pdf`,
     tipo: "application/pdf",
-    bytes: pdfF40(p, empresa, await webpAJpeg(archivos)),
+    bytes: pdfF40(
+      p,
+      { empresa, logo: archivos.get(logo) ?? null },
+      archivos,
+      catalogos,
+    ),
   });
 }
 

@@ -1,41 +1,25 @@
-import { campo, campo2, etiqueta } from "@/shared/ui/estilos";
+"use client";
+
+import { useState } from "react";
+import { Campo } from "@/shared/ui/campo";
+import { campo, campo2 } from "@/shared/ui/estilos";
+
+export type OpcionCargo = { id: string; nombre: string; activo: boolean };
+
+// Valor del select para escribir un cargo que la empresa aún no tiene (se crea al guardar la persona).
+export const CARGO_OTRO = "OTRO";
 
 type Props = {
+  // Cargos de la empresa. Los desactivados solo salen si son el cargo actual de la persona.
+  cargos: OpcionCargo[];
+  // Valores iniciales (editar). Los campos no se reinician tras un error: no hace falta devolverlos.
   valores?: Record<string, string>;
   errores?: Record<string, string | undefined>;
 };
 
-function Campo({
-  id,
-  label,
-  error,
-  opcional,
-  className = "",
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  opcional?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className={etiqueta}>
-        {label}
-        {opcional && (
-          <span className="ml-1 font-normal text-muted">(opcional)</span>
-        )}
-      </label>
-      {children}
-      {error && <p className="mt-1.5 text-sm text-bad">{error}</p>}
-    </div>
-  );
-}
-
 // Datos de una persona del personal. No lleva correo: el correo es de la cuenta.
-export function CamposPersona({ valores = {}, errores = {} }: Props) {
+// Los errores llegan de useFormulario (mismo personaSchema que el servidor).
+export function CamposPersona({ cargos, valores = {}, errores = {} }: Props) {
   const inv = (k: string) => (errores[k] ? true : undefined);
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -63,8 +47,8 @@ export function CamposPersona({ valores = {}, errores = {} }: Props) {
         id="tipoDocumento"
         label="Documento"
         opcional
-        error={errores.tipoDocumento}
-        className="sm:col-span-2"
+        ancho
+        error={errores.numeroDocumento ?? errores.tipoDocumento}
       >
         <div className="flex gap-2">
           <select
@@ -90,20 +74,8 @@ export function CamposPersona({ valores = {}, errores = {} }: Props) {
             aria-invalid={inv("numeroDocumento")}
           />
         </div>
-        {errores.numeroDocumento && (
-          <p className="mt-1.5 text-sm text-bad">{errores.numeroDocumento}</p>
-        )}
       </Campo>
-      <Campo id="cargo" label="Cargo" opcional error={errores.cargo}>
-        <input
-          id="cargo"
-          name="cargo"
-          maxLength={80}
-          defaultValue={valores.cargo}
-          placeholder="Mecánico, operador…"
-          className={campo}
-        />
-      </Campo>
+      <SelectorCargo cargos={cargos} valores={valores} errores={errores} />
       <Campo id="telefono" label="Teléfono" opcional error={errores.telefono}>
         <input
           id="telefono"
@@ -134,5 +106,55 @@ export function CamposPersona({ valores = {}, errores = {} }: Props) {
         </select>
       </Campo>
     </div>
+  );
+}
+
+function SelectorCargo({ cargos, valores, errores }: Required<Props>) {
+  const [elegido, setElegido] = useState(
+    valores.cargoId ?? (cargos.some((c) => c.activo) ? "" : CARGO_OTRO),
+  );
+  const visibles = cargos.filter((c) => c.activo || c.id === valores.cargoId);
+  return (
+    <>
+      <Campo id="cargoId" label="Cargo" error={errores.cargoId}>
+        <select
+          id="cargoId"
+          name="cargoId"
+          value={elegido}
+          onChange={(e) => setElegido(e.target.value)}
+          className={campo}
+          aria-invalid={errores.cargoId ? true : undefined}
+        >
+          <option value="" disabled>
+            Elige…
+          </option>
+          {visibles.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre}
+              {c.activo ? "" : " (desactivado)"}
+            </option>
+          ))}
+          <option value={CARGO_OTRO}>Otro…</option>
+        </select>
+      </Campo>
+      {elegido === CARGO_OTRO && (
+        <Campo
+          id="cargoNuevo"
+          label="Otro cargo"
+          error={errores.cargoNuevo}
+          ayuda="Se agrega a los cargos de la empresa al guardar."
+        >
+          <input
+            id="cargoNuevo"
+            name="cargoNuevo"
+            maxLength={80}
+            defaultValue={valores.cargoNuevo}
+            placeholder="Mecánico, operador…"
+            className={campo}
+            aria-invalid={errores.cargoNuevo ? true : undefined}
+          />
+        </Campo>
+      )}
+    </>
   );
 }

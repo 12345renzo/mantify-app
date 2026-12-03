@@ -1,99 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState } from "react";
-import type { IntervencionDetalle } from "@/modules/intervenciones/application/repositorios";
-import { CRITICIDADES } from "@/modules/trabajos/domain/backlog-estado";
+import { LIMITES_IMPORTACION } from "@/modules/equipos/domain/importacion";
+import { avisar } from "@/shared/ui/avisos";
 import { Campo } from "@/shared/ui/campo";
 import { boton, campo } from "@/shared/ui/estilos";
-import {
-  PieFormulario,
-  useAccionModal,
-  useModal,
-} from "@/shared/ui/formulario-modal";
+import { useModal } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
-import { Texto } from "../trabajos/modales-trabajo";
-import {
-  backlogHallazgoAction,
-  importarAction,
-  type EstadoImportacion,
-} from "./actions";
-
-export function ModalBacklogHallazgo({
-  intervencion,
-}: {
-  intervencion: IntervencionDetalle;
-}) {
-  const m = useModal();
-  return (
-    <>
-      <button type="button" onClick={m.abrir} className={boton.secundario}>
-        Crear backlog
-      </button>
-      <Modal
-        abierto={m.abierto}
-        onCerrar={m.cerrar}
-        titulo="Crear backlog desde el hallazgo"
-        descripcion={intervencion.hallazgo ?? undefined}
-      >
-        <FormBacklog
-          key={m.vez}
-          intervencionId={intervencion.id}
-          onCerrar={m.cerrar}
-        />
-      </Modal>
-    </>
-  );
-}
-
-function FormBacklog({
-  intervencionId,
-  onCerrar,
-}: {
-  intervencionId: string;
-  onCerrar: () => void;
-}) {
-  const [estado, enviar, pendiente] = useAccionModal(
-    backlogHallazgoAction,
-    onCerrar,
-    true,
-  );
-  const e = estado.errores ?? {};
-  return (
-    <form action={enviar} noValidate>
-      <input type="hidden" name="intervencionId" value={intervencionId} />
-      <div className="grid gap-5 p-6 sm:grid-cols-2">
-        <Texto
-          id="componente"
-          label="Componente"
-          valor={estado.valores?.componente ?? ""}
-          error={e.componente}
-          max={120}
-        />
-        <Campo id="criticidad" label="Criticidad" error={e.criticidad}>
-          <select
-            id="criticidad"
-            name="criticidad"
-            defaultValue={estado.valores?.criticidad ?? "MEDIA"}
-            className={campo}
-          >
-            {Object.entries(CRITICIDADES).map(([k, t]) => (
-              <option key={k} value={k}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </Campo>
-      </div>
-      <PieFormulario
-        estado={estado}
-        pendiente={pendiente}
-        texto="Crear backlog"
-        onCerrar={onCerrar}
-      />
-    </form>
-  );
-}
+import { useFormulario } from "@/shared/ui/use-formulario";
+import { importarAction, type EstadoImportacion } from "./actions";
 
 const COLUMNAS: [string, string][] = [
   [
@@ -106,8 +21,10 @@ const COLUMNAS: [string, string][] = [
   ["HOROMETRO_INICIO · HOROMETRO_FIN", "Números con punto decimal."],
   ["DESCRIPCION", "Tarea realizada."],
   ["RESPONSABLE", "Nombre y apellido, o el del externo."],
-  ["AREA_DEMORA · AREA_PARADA", "Opcionales. Nombre del área."],
-  ["HALLAZGO", "Opcional. Crea un backlog con origen intervención."],
+  [
+    "AREA_DEMORA · AREA_PARADA",
+    "Opcionales. Responsable de la demora o de la parada (Mantenimiento, Logística, Proveedor…); otro texto queda como «Otros».",
+  ],
 ];
 
 export function ModalImportar() {
@@ -135,10 +52,24 @@ export function ModalImportar() {
 }
 
 function FormImportar({ onCerrar }: { onCerrar: () => void }) {
-  const [estado, enviar, pendiente] = useActionState<
-    EstadoImportacion,
-    FormData
-  >(importarAction, {});
+  const f = useFormulario<EstadoImportacion>({
+    accion: importarAction,
+    onListo: onCerrar,
+    validar: (fd) => {
+      const a = fd.get("archivo");
+      if (!(a instanceof File) || a.size === 0) {
+        return { archivo: "Elige un archivo .xlsx." };
+      }
+      if (!a.name.toLowerCase().endsWith(".xlsx")) {
+        return { archivo: "El archivo no es un Excel .xlsx." };
+      }
+      if (a.size > LIMITES_IMPORTACION.bytes) {
+        return { archivo: "El archivo pasa de 2 MB." };
+      }
+      return {};
+    },
+  });
+  const { estado, pendiente } = f;
 
   if (estado.resumen) {
     const r = estado.resumen;
@@ -157,7 +88,7 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
             color={r.errores.length ? "text-bad" : "text-muted"}
           />
         </div>
-        {(r.backlogs > 0 || r.conCruce > 0 || r.repetidas > 0) && (
+        {(r.conCruce > 0 || r.repetidas > 0) && (
           <ul className="list-disc pl-5 text-sm text-muted">
             {r.repetidas > 0 && (
               <li>
@@ -166,9 +97,6 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
                 importada{r.repetidas === 1 ? "" : "s"} (mismo ID): no se
                 duplicaron.
               </li>
-            )}
-            {r.backlogs > 0 && (
-              <li>{r.backlogs} backlog(s) creados desde hallazgos.</li>
             )}
             {r.conCruce > 0 && (
               <li>
@@ -205,7 +133,12 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
         )}
         <button
           type="button"
-          onClick={onCerrar}
+          onClick={() => {
+            avisar(
+              `Importación terminada: ${r.creadas} creadas${r.errores.length ? `, ${r.errores.length} con error` : ""}.`,
+            );
+            onCerrar();
+          }}
           className={`${boton.primario} self-end`}
         >
           Listo
@@ -215,9 +148,13 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
   }
 
   return (
-    <form action={enviar}>
+    <form {...f.form}>
       <div className="flex flex-col gap-5 p-6">
-        <Campo id="archivo" label="Archivo .xlsx (máx. 2 MB, 1000 filas)">
+        <Campo
+          id="archivo"
+          label="Archivo .xlsx (máx. 2 MB, 1000 filas)"
+          error={f.errores.archivo ?? estado.error}
+        >
           <input
             id="archivo"
             name="archivo"
@@ -240,11 +177,6 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-        {estado.error && (
-          <p className="mr-auto text-sm text-bad" aria-live="polite">
-            {estado.error}
-          </p>
-        )}
         <button type="button" onClick={onCerrar} className={boton.secundario}>
           Cancelar
         </button>

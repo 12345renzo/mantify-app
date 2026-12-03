@@ -58,7 +58,7 @@ export function crearLectorPlataforma(db: SupabaseServidor): LectorPlataforma {
         db.from("v_empresas_estado").select("*").order("nombre").limit(500),
         db
           .from("empresas")
-          .select("id, razon_social, correo_contacto")
+          .select("id, razon_social, correo_contacto, logo_ruta")
           .limit(500),
       ]);
       if (vista.error) throw aDomainError(vista.error);
@@ -74,6 +74,7 @@ export function crearLectorPlataforma(db: SupabaseServidor): LectorPlataforma {
                 razonSocial: datos.get(f.empresa_id)?.razon_social ?? null,
                 correoContacto:
                   datos.get(f.empresa_id)?.correo_contacto ?? null,
+                tieneLogo: !!datos.get(f.empresa_id)?.logo_ruta,
                 planId: f.plan_id,
                 estado: aEstado(f.estado),
                 fechaInicio: f.fecha_inicio,
@@ -92,7 +93,7 @@ export function crearLectorPlataforma(db: SupabaseServidor): LectorPlataforma {
         db
           .from("empresas")
           .select(
-            "id, nombre, razon_social, ruc, correo_contacto, plan_id, estado, dias_gracia, zona_horaria, motivo_inactivacion",
+            "id, nombre, razon_social, ruc, correo_contacto, logo_ruta, plan_id, estado, dias_gracia, zona_horaria, motivo_inactivacion",
           )
           .eq("id", id)
           .maybeSingle(),
@@ -146,6 +147,7 @@ export function crearLectorPlataforma(db: SupabaseServidor): LectorPlataforma {
         activa: e.estado === "ACTIVA",
         razonSocial: e.razon_social,
         correoContacto: e.correo_contacto,
+        tieneLogo: !!e.logo_ruta,
         zonaHoraria: e.zona_horaria,
         diasGracia: e.dias_gracia,
         motivoInactivacion: e.motivo_inactivacion,

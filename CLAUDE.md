@@ -1,8 +1,9 @@
 # Mantify
 
-Antes de escribir o cambiar código, sigue las reglas de rendimiento (respuesta en 1–1,5 s sin
-perder validaciones ni requisitos):
+Antes de escribir o cambiar código, sigue los requisitos del proyecto (un solo documento, por secciones):
+base de datos con relaciones solo por id (regla general), cómo cambiar la base, rendimiento de máximo 1 s
+e interfaz (carga visible, react-hook-form, aviso al salir, responsivo, Safari):
 
-@RENDIMIENTO.md
+@REQUISITOS.md
 
 @AGENTS.md

@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { boton } from "@/shared/ui/estilos";
 import type { CuentaFila } from "../application/consultas";
+import type { OpcionCargo } from "./campos-persona";
 import { BotonDesactivarCuenta } from "./boton-desactivar-cuenta";
 import { ModalCuenta } from "./modal-cuenta";
 
@@ -12,12 +13,14 @@ export function AccionesCuenta({
   cuenta: c,
   etiquetaRol,
   personasLibres,
+  cargos,
   conCupo,
   acciones,
 }: {
   cuenta: CuentaFila;
   etiquetaRol: string;
   personasLibres: { id: string; nombre: string }[];
+  cargos: OpcionCargo[];
   conCupo: boolean;
   acciones: {
     asignar: AccionCuenta;
@@ -34,6 +37,7 @@ export function AccionesCuenta({
         accion={acciones.asignar}
         modo={{ tipo: "asignar", cuentaId: c.id, correo: c.correo }}
         personasLibres={personasLibres}
+        cargos={cargos}
         textoBoton="Reactivar y generar contraseña"
       />
     ) : (
@@ -56,6 +60,7 @@ export function AccionesCuenta({
           accion={acciones.asignar}
           modo={{ tipo: "asignar", cuentaId: c.id }}
           personasLibres={personasLibres}
+          cargos={cargos}
           textoBoton="Asignar y generar contraseña"
         />
       )}

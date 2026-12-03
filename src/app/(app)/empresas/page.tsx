@@ -33,7 +33,9 @@ export default function EmpresasPage({ searchParams }: PageProps<"/empresas">) {
           </Suspense>
         }
       />
-      <Suspense fallback={<Esqueleto alto="h-80" />}>
+      <Suspense
+        fallback={<Esqueleto alto="h-80" cargando="Cargando empresas…" />}
+      >
         <TablaEmpresas searchParams={searchParams} />
       </Suspense>
     </>
@@ -89,7 +91,34 @@ async function TablaEmpresas({
           RUC · Plan · Membresía
         </span>
       </div>
-      <div className="overflow-x-auto">
+      {/* Celular: una tarjeta por empresa. */}
+      <ul className="divide-y divide-border sm:hidden">
+        {pag.items.map((e) => (
+          <li key={e.id} className="flex flex-col gap-2.5 px-5 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link
+                  href={`/empresas/${e.id}`}
+                  className="font-medium tracking-tight hover:text-primary"
+                >
+                  {e.nombre}
+                </Link>
+                <p className="mt-0.5 font-mono text-[10.5px] text-muted">
+                  RUC {e.ruc}
+                </p>
+              </div>
+              <EstadoPill estado={e.estado} />
+            </div>
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
+              <span>Plan {nombrePlan.get(e.planId) ?? "—"}</span>
+              <span>Vence {formatoFecha(e.fechaFin)}</span>
+              <span>Gracia {e.diasGracia} d</span>
+            </p>
+            <AccionesFila empresa={e} planes={planes} hoy={hoy} />
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[52rem] text-sm">
           <thead className="bg-surface-2/70 text-left">
             <tr>

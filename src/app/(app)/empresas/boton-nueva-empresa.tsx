@@ -15,7 +15,7 @@ export async function BotonNuevaEmpresa({ texto }: { texto?: string }) {
 
 export function BotonNuevaEmpresaCargando() {
   return (
-    <span className={`${boton.primario} opacity-60`} aria-busy="true">
+    <span className={`${boton.primario} min-h-11 opacity-60`} aria-busy="true">
       <IconoMas width={18} height={18} />
       Nueva empresa
     </span>

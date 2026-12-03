@@ -1,7 +1,7 @@
 -- Fase 3: formato F-40 y V°B°. Pegar en el SQL editor; todo se revierte al final.
 do $$
 declare
-  v_plan uuid; a uuid; cat uuid; eq uuid; mci uuid; otros uuid; sis uuid; lug uuid; fre uuid; apar uuid; adem uuid;
+  v_plan uuid; a uuid; cat uuid; eq uuid; mci uuid; otros uuid; sis uuid; lug uuid; fre uuid;
   pt1 uuid; pt2 uuid; ps1 uuid; ps2 uuid; ppl uuid;
   t1 uuid := gen_random_uuid(); t2 uuid := gen_random_uuid(); s1 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); pl uuid := gen_random_uuid();
   i1 uuid; i2 uuid; v_d jsonb; v_res text := ''; v_txt text; v_n int; v_ver int; k uuid := gen_random_uuid();
@@ -13,11 +13,12 @@ begin
   select id into v_plan from public.planes where codigo = 'ESTANDAR';
   insert into public.empresas (nombre, ruc, slug, plan_id) values ('F40 A', '20777777796', 'f40-a-x', v_plan) returning id into a;
   insert into public.membresias (empresa_id, plan_id, fecha_inicio, fecha_fin, monto) values (a, v_plan, current_date - 1, current_date + 29, 380);
-  insert into public.personas (empresa_id, nombres, apellidos, cargo) values (a, 'Tec', 'Uno', 'Mecánico') returning id into pt1;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Tec', 'Dos') returning id into pt2;
-  insert into public.personas (empresa_id, nombres, apellidos, cargo) values (a, 'Sup', 'Uno', 'Supervisor') returning id into ps1;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Sup', 'Dos') returning id into ps2;
-  insert into public.personas (empresa_id, nombres, apellidos) values (a, 'Plan', 'Uno') returning id into ppl;
+  insert into public.cargos (empresa_id, nombre) values (a, 'Mecánico'), (a, 'Supervisor') on conflict do nothing;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Tec', 'Uno', (select id from public.cargos where empresa_id = a and nombre = 'Mecánico')) returning id into pt1;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Tec', 'Dos', (select id from public.cargos where empresa_id = a and nombre = 'Mecánico')) returning id into pt2;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Sup', 'Uno', (select id from public.cargos where empresa_id = a and nombre = 'Supervisor')) returning id into ps1;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Sup', 'Dos', (select id from public.cargos where empresa_id = a and nombre = 'Supervisor')) returning id into ps2;
+  insert into public.personas (empresa_id, nombres, apellidos, cargo_id) values (a, 'Plan', 'Uno', (select id from public.cargos where empresa_id = a and nombre = 'Supervisor')) returning id into ppl;
   insert into auth.users (id, email) values (t1, 'f.t1@x.pe'), (t2, 'f.t2@x.pe'), (s1, 'f.s1@x.pe'), (s2, 'f.s2@x.pe'), (pl, 'f.pl@x.pe');
   insert into auth.sessions (id, user_id) select gen_random_uuid(), x from unnest(array[t1, t2, s1, s2, pl]) x;
   insert into public.usuarios (id, empresa_id, persona_id, rol, correo) values
@@ -37,10 +38,8 @@ begin
   insert into public.sistemas_mantenimiento (empresa_id, nombre) values (a, 'Motor') returning id into sis;
   insert into public.ubicaciones (empresa_id, nombre, tipo) values (a, 'Campo', 'LUGAR') returning id into lug;
   insert into public.ubicaciones (empresa_id, nombre, tipo) values (a, 'Lomadas 4', 'FRENTE') returning id into fre;
-  insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Mantenimiento', 'PARADA') returning id into apar;
-  insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Logística', 'DEMORA') returning id into adem;
   v_d := jsonb_build_object('fin', h3, 'horometro_fin', 103, 'horas_reales', 1.5, 'tipo_parada', 'NO_PLANIFICADA', 'motivo_id', mci,
-    'lugar', 'Campo', 'frente', 'Lomadas 4', 'area_parada', 'Mantenimiento', 'area_demora', 'Logística', 'supervisor_id', s1,
+    'lugar', 'Campo', 'frente', 'Lomadas 4', 'area_parada', 'MANTENIMIENTO', 'area_demora', 'OTROS', 'area_demora_otro', 'Logística', 'supervisor_id', s1,
     'sistemas', jsonb_build_array(jsonb_build_object('sistema_id', sis), jsonb_build_object('otro', 'Bomba de agua')),
     'tareas', jsonb_build_array(jsonb_build_object('descripcion', 'Cambio de manguera'),
       jsonb_build_object('descripcion', 'Prueba de fugas')),
@@ -84,7 +83,7 @@ begin
 
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated","session_id":"%s"}', t1, (select id from auth.sessions where user_id = t1)), true);
   execute 'set local role authenticated';
-  v_res := v_res || format('1g reporte=%s (Campo|Lomadas 4|Mantenimiento|Logística); ', (select concat_ws('|', r.lugar, r.frente, r.area_parada, r.area_demora)
+  v_res := v_res || format('1g reporte=%s (Campo|Lomadas 4|MANTENIMIENTO|OTROS|Logística); ', (select concat_ws('|', r.lugar, r.frente, r.area_parada, r.area_demora, r.area_demora_otro)
     from public.intervenciones_reporte(null, null, false, i1) r));
   execute 'reset role';
   -- 2. V°B°: S2 (no asignado) no; T1 (técnico) no; S1 sin nota no observa; S1 observa.

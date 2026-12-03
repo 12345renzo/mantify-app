@@ -52,7 +52,7 @@ export default function PanelPage() {
                 <Esqueleto key={i} alto="h-36" />
               ))}
             </div>
-            <Esqueleto alto="h-64" />
+            <Esqueleto alto="h-64" cargando="Cargando panel…" />
           </div>
         }
       >

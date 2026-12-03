@@ -1,8 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import {
+  asignarPersonaSchema,
+  CAMPOS_PERSONA,
+  crearCuentaSchema,
+  personaSchema,
+  valoresDe,
+} from "../application/esquemas";
+import { Campo } from "@/shared/ui/campo";
 import { boton, campo, etiqueta } from "@/shared/ui/estilos";
-import { CamposPersona } from "./campos-persona";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
+import { CamposPersona, type OpcionCargo } from "./campos-persona";
 import { Credenciales } from "./credenciales";
 
 export type EstadoFormularioCuenta = {
@@ -28,6 +37,8 @@ type Props = {
     // correo: el que tenía la cuenta, ya escrito para conservarlo o cambiarlo.
     | { tipo: "asignar"; cuentaId: string; correo?: string };
   personasLibres: { id: string; nombre: string }[];
+  // Para la persona nueva: cargos de la empresa (o «Otro…» para crear uno).
+  cargos: OpcionCargo[];
   textoBoton: string;
   // Se llama con "Listo", después de ver las credenciales.
   onListo: () => void;
@@ -37,15 +48,40 @@ export function FormularioCuenta({
   accion,
   modo,
   personasLibres,
+  cargos,
   textoBoton,
   onListo,
 }: Props) {
-  const [estado, enviar, pendiente] = useActionState(accion, {});
-  const v = estado.valores ?? {};
-  const e = estado.errores ?? {};
   const [origen, setOrigen] = useState<"nueva" | "existente">(
-    v.personaId || modo.tipo === "asignar" ? "existente" : "nueva",
+    modo.tipo === "asignar" ? "existente" : "nueva",
   );
+  // Mismos esquemas que la server action. Al salir bien no se cierra: primero se muestran las credenciales.
+  const f = useFormulario<EstadoFormularioCuenta>({
+    accion,
+    onListo: () => {},
+    validar: (fd) => {
+      const v = valoresDe(fd, [
+        "empresaId",
+        "cuentaId",
+        "rol",
+        "correo",
+        "personaId",
+        ...CAMPOS_PERSONA,
+      ]);
+      const cuenta = erroresZod(
+        modo.tipo === "crear" ? crearCuentaSchema : asignarPersonaSchema,
+        v,
+      );
+      const persona = v.personaId
+        ? {}
+        : origen === "existente"
+          ? { personaId: "Elige a una persona del personal." }
+          : erroresZod(personaSchema, v);
+      return { ...cuenta, ...persona };
+    },
+  });
+  const { estado, pendiente } = f;
+  const e = f.errores;
 
   if (estado.credenciales) {
     return (
@@ -66,7 +102,7 @@ export function FormularioCuenta({
   }
 
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       {modo.tipo === "asignar" && (
         <input type="hidden" name="cuentaId" value={modo.cuentaId} />
       )}
@@ -76,14 +112,11 @@ export function FormularioCuenta({
 
       <div className="grid gap-5 p-6 sm:grid-cols-2">
         {modo.tipo === "crear" && (
-          <div>
-            <label htmlFor="rol" className={etiqueta}>
-              Rol
-            </label>
+          <Campo id="rol" label="Rol" error={e.rol}>
             <select
               id="rol"
               name="rol"
-              defaultValue={v.rol ?? modo.roles[0]?.valor}
+              defaultValue={modo.roles[0]?.valor}
               className={campo}
               aria-invalid={e.rol ? true : undefined}
             >
@@ -93,34 +126,27 @@ export function FormularioCuenta({
                 </option>
               ))}
             </select>
-            {e.rol && <p className="mt-1.5 text-sm text-bad">{e.rol}</p>}
-          </div>
+          </Campo>
         )}
-        <div className={modo.tipo === "asignar" ? "sm:col-span-2" : ""}>
-          <label htmlFor="correo" className={etiqueta}>
-            Correo para ingresar
-          </label>
+        <Campo
+          id="correo"
+          label="Correo para ingresar"
+          error={e.correo}
+          ayuda="La contraseña la genera Mantify."
+          ancho={modo.tipo === "asignar"}
+        >
           <input
             id="correo"
             name="correo"
             type="email"
             autoComplete="off"
             maxLength={160}
-            defaultValue={
-              v.correo ?? (modo.tipo === "asignar" ? modo.correo : undefined)
-            }
+            defaultValue={modo.tipo === "asignar" ? modo.correo : undefined}
             placeholder="nombre@empresa.pe"
             className={campo}
             aria-invalid={e.correo ? true : undefined}
           />
-          {e.correo ? (
-            <p className="mt-1.5 text-sm text-bad">{e.correo}</p>
-          ) : (
-            <p className="mt-1.5 text-xs text-muted">
-              La contraseña la genera Mantify.
-            </p>
-          )}
-        </div>
+        </Campo>
 
         <fieldset className="sm:col-span-2">
           <legend className={etiqueta}>Persona</legend>
@@ -167,8 +193,9 @@ export function FormularioCuenta({
               <select
                 id="personaId"
                 name="personaId"
-                defaultValue={v.personaId ?? ""}
+                defaultValue=""
                 className={campo}
+                aria-invalid={e.personaId ? true : undefined}
               >
                 <option value="">
                   {personasLibres.length === 0
@@ -181,11 +208,16 @@ export function FormularioCuenta({
                   </option>
                 ))}
               </select>
+              {e.personaId && (
+                <p data-error className="mt-1.5 text-sm text-bad" role="alert">
+                  {e.personaId}
+                </p>
+              )}
             </div>
           ) : (
             <>
               <input type="hidden" name="personaId" value="" />
-              <CamposPersona valores={v} errores={e} />
+              <CamposPersona cargos={cargos} errores={e} />
             </>
           )}
         </fieldset>

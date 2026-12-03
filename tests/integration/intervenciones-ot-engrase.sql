@@ -1,7 +1,7 @@
 -- Fase 5: cierre de OT con reporte completo y engrase desde la intervención. Pegar en el SQL editor; todo se revierte.
 do $$
 declare
-  v_plan uuid; a uuid; cat uuid; eq uuid; mci uuid; eng uuid; sis uuid; lug uuid; fre uuid; apar uuid; adem uuid; grasa uuid;
+  v_plan uuid; a uuid; cat uuid; eq uuid; mci uuid; eng uuid; sis uuid; lug uuid; fre uuid; grasa uuid;
   pt uuid; ps uuid; t uuid := gen_random_uuid(); s uuid := gen_random_uuid();
   bk uuid; ot uuid; i1 uuid; i2 uuid; k uuid := gen_random_uuid(); v_d jsonb; v_res text := ''; v_n int; v_ver int;
   h5 text := to_char(now() at time zone 'America/Lima' - interval '5 hours', 'YYYY-MM-DD"T"HH24:MI');
@@ -28,8 +28,6 @@ begin
   insert into public.sistemas_mantenimiento (empresa_id, nombre) values (a, 'Motor') returning id into sis;
   insert into public.ubicaciones (empresa_id, nombre, tipo) values (a, 'Campo', 'LUGAR') returning id into lug;
   insert into public.ubicaciones (empresa_id, nombre, tipo) values (a, 'Lomadas', 'FRENTE') returning id into fre;
-  insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Mant', 'PARADA') returning id into apar;
-  insert into public.areas_responsables (empresa_id, nombre, tipo) values (a, 'Log', 'DEMORA') returning id into adem;
   insert into public.tipos_grasa (empresa_id, nombre) values (a, 'EP2') returning id into grasa;
   insert into public.plantillas_puntos_engrase (empresa_id, descripcion) values (a, 'Pasador');
   -- Backlog con OT abierta asignada al técnico.
@@ -38,7 +36,7 @@ begin
   insert into public.ordenes_trabajo (empresa_id, codigo, backlog_id, responsable_id, creado_por) values (a, 'OO-1', bk, pt, s) returning id into ot;
   update public.backlogs set estado = 'EN_PROCESO', orden_trabajo_id = ot where id = bk;
   v_d := jsonb_build_object('inicio', h5, 'fin', h4, 'horometro_inicio', 101, 'horometro_fin', 102, 'horas_reales', 1,
-    'tipo_parada', 'NO_PLANIFICADA', 'motivo_id', mci, 'lugar_id', lug, 'frente_id', fre, 'area_parada_id', apar, 'area_demora_id', adem,
+    'tipo_parada', 'NO_PLANIFICADA', 'motivo_id', mci, 'lugar_id', lug, 'frente_id', fre, 'area_parada', 'MANTENIMIENTO', 'area_demora', 'LOGISTICA',
     'supervisor_id', s, 'sistemas', jsonb_build_array(jsonb_build_object('sistema_id', sis)),
     'tareas', jsonb_build_array(jsonb_build_object('descripcion', 'Cambio de bomba')), 'turno', 'DIA');
 

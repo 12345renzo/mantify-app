@@ -1,12 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, type ReactNode } from "react";
-import { COLUMNAS_PLANTILLA } from "@/modules/equipos/domain/importacion";
+import type { ReactNode } from "react";
+import {
+  COLUMNAS_PLANTILLA,
+  LIMITES_IMPORTACION,
+} from "@/modules/equipos/domain/importacion";
 import { boton, campo } from "@/shared/ui/estilos";
 import { avisar } from "@/shared/ui/avisos";
 import { IconoDescargar } from "@/shared/ui/iconos";
 import { useModal } from "@/shared/ui/formulario-modal";
+import { useFormulario } from "@/shared/ui/use-formulario";
 import { Modal } from "@/shared/ui/modal";
 import { importarAction, type EstadoImportacion } from "./actions";
 
@@ -35,10 +39,25 @@ export function ModalImportar() {
 }
 
 function FormImportar({ onCerrar }: { onCerrar: () => void }) {
-  const [estado, enviar, pendiente] = useActionState<
-    EstadoImportacion,
-    FormData
-  >(importarAction, {});
+  const f = useFormulario<EstadoImportacion>({
+    accion: importarAction,
+    onListo: onCerrar,
+    validar: (fd) => {
+      const a = fd.get("archivo");
+      if (!(a instanceof File) || a.size === 0) {
+        return { archivo: "Elige el archivo .xlsx que llenaste." };
+      }
+      if (!a.name.toLowerCase().endsWith(".xlsx")) {
+        return { archivo: "El archivo debe ser un Excel .xlsx." };
+      }
+      if (a.size > LIMITES_IMPORTACION.bytes) {
+        return { archivo: "El archivo pesa más de 2 MB. Divídelo en varios." };
+      }
+      return {};
+    },
+  });
+  const { estado, pendiente } = f;
+  const error = f.errores.archivo ?? estado.error;
 
   if (estado.resumen) {
     const { creados, actualizados, errores } = estado.resumen;
@@ -100,7 +119,7 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
   }
 
   return (
-    <form action={enviar}>
+    <form {...f.form}>
       <ol className="flex flex-col gap-5 p-6">
         <Paso n={1} titulo="Descarga el formato">
           <p className="mb-3 text-sm text-muted">
@@ -144,17 +163,18 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
             type="file"
             required
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            aria-invalid={estado.error ? true : undefined}
-            aria-describedby={estado.error ? "archivo-error" : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "archivo-error" : undefined}
             className={`${campo} file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm file:font-medium`}
           />
-          {estado.error && (
+          {error && (
             <p
               id="archivo-error"
+              data-error
               className="mt-1.5 text-sm text-bad"
               aria-live="polite"
             >
-              {estado.error}
+              {error}
             </p>
           )}
         </Paso>

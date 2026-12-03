@@ -67,77 +67,6 @@ export type Database = {
           },
         ];
       };
-      areas_responsables: {
-        Row: {
-          activo: boolean;
-          actualizado_en: string;
-          actualizado_por: string | null;
-          creado_en: string;
-          creado_por: string | null;
-          empresa_id: string;
-          id: string;
-          nombre: string;
-          tipo: string;
-          actualizado_por_persona: string | null;
-          creado_por_persona: string | null;
-        };
-        Insert: {
-          activo?: boolean;
-          actualizado_en?: string;
-          actualizado_por?: string | null;
-          creado_en?: string;
-          creado_por?: string | null;
-          empresa_id: string;
-          id?: string;
-          nombre: string;
-          tipo: string;
-          actualizado_por_persona?: string | null;
-          creado_por_persona?: string | null;
-        };
-        Update: {
-          activo?: boolean;
-          actualizado_en?: string;
-          actualizado_por?: string | null;
-          creado_en?: string;
-          creado_por?: string | null;
-          empresa_id?: string;
-          id?: string;
-          nombre?: string;
-          tipo?: string;
-          actualizado_por_persona?: string | null;
-          creado_por_persona?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "areas_responsables_actualizado_por_empresa_id_fkey";
-            columns: ["actualizado_por", "empresa_id"];
-            isOneToOne: false;
-            referencedRelation: "usuarios";
-            referencedColumns: ["id", "empresa_id"];
-          },
-          {
-            foreignKeyName: "areas_responsables_creado_por_empresa_id_fkey";
-            columns: ["creado_por", "empresa_id"];
-            isOneToOne: false;
-            referencedRelation: "usuarios";
-            referencedColumns: ["id", "empresa_id"];
-          },
-          {
-            foreignKeyName: "areas_responsables_empresa_id_fkey";
-            columns: ["empresa_id"];
-            isOneToOne: false;
-            referencedRelation: "empresas";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "areas_responsables_empresa_id_fkey";
-            columns: ["empresa_id"];
-            isOneToOne: false;
-            referencedRelation: "v_empresas_estado";
-            referencedColumns: ["empresa_id"];
-          },
-        ];
-      };
       avisos_membresia: {
         Row: {
           actualizado_en: string;
@@ -607,6 +536,74 @@ export type Database = {
           },
         ];
       };
+      cargos: {
+        Row: {
+          activo: boolean;
+          actualizado_en: string;
+          actualizado_por: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          empresa_id: string;
+          id: string;
+          nombre: string;
+          actualizado_por_persona: string | null;
+          creado_por_persona: string | null;
+        };
+        Insert: {
+          activo?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          empresa_id: string;
+          id?: string;
+          nombre: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
+        };
+        Update: {
+          activo?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          empresa_id?: string;
+          id?: string;
+          nombre?: string;
+          actualizado_por_persona?: string | null;
+          creado_por_persona?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "cargos_actualizado_por_fkey";
+            columns: ["actualizado_por"];
+            isOneToOne: false;
+            referencedRelation: "usuarios";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "cargos_creado_por_fkey";
+            columns: ["creado_por"];
+            isOneToOne: false;
+            referencedRelation: "usuarios";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "cargos_empresa_id_fkey";
+            columns: ["empresa_id"];
+            isOneToOne: false;
+            referencedRelation: "empresas";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "cargos_empresa_id_fkey";
+            columns: ["empresa_id"];
+            isOneToOne: false;
+            referencedRelation: "v_empresas_estado";
+            referencedColumns: ["empresa_id"];
+          },
+        ];
+      };
       categorias_equipo: {
         Row: {
           activo: boolean;
@@ -693,6 +690,7 @@ export type Database = {
           engrase_aviso_tipo: string;
           engrase_aviso_valor: number;
           estado: string;
+          logo_ruta: string | null;
           id: string;
           inactivada_en: string | null;
           moneda: string;
@@ -715,6 +713,7 @@ export type Database = {
           engrase_aviso_tipo?: string;
           engrase_aviso_valor?: number;
           estado?: string;
+          logo_ruta?: string | null;
           id?: string;
           inactivada_en?: string | null;
           moneda?: string;
@@ -737,6 +736,7 @@ export type Database = {
           engrase_aviso_tipo?: string;
           engrase_aviso_valor?: number;
           estado?: string;
+          logo_ruta?: string | null;
           id?: string;
           inactivada_en?: string | null;
           moneda?: string;
@@ -1708,7 +1708,7 @@ export type Database = {
         Row: {
           actualizado_en: string;
           apellidos: string;
-          cargo: string | null;
+          cargo_id: string | null;
           creado_en: string;
           creado_por: string | null;
           dado_de_baja_en: string | null;
@@ -1726,7 +1726,7 @@ export type Database = {
         Insert: {
           actualizado_en?: string;
           apellidos: string;
-          cargo?: string | null;
+          cargo_id?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           dado_de_baja_en?: string | null;
@@ -1744,7 +1744,7 @@ export type Database = {
         Update: {
           actualizado_en?: string;
           apellidos?: string;
-          cargo?: string | null;
+          cargo_id?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           dado_de_baja_en?: string | null;
@@ -1760,6 +1760,13 @@ export type Database = {
           creado_por_persona?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "personas_cargo_fkey";
+            columns: ["cargo_id", "empresa_id"];
+            isOneToOne: false;
+            referencedRelation: "cargos";
+            referencedColumns: ["id", "empresa_id"];
+          },
           {
             foreignKeyName: "personas_creado_por_fkey";
             columns: ["creado_por"];
@@ -3181,8 +3188,10 @@ export type Database = {
         Row: {
           actualizado_en: string;
           actualizado_por: string | null;
-          area_demora_id: string | null;
-          area_parada_id: string | null;
+          area_demora: string | null;
+          area_demora_otro: string | null;
+          area_parada: string | null;
+          area_parada_otro: string | null;
           cerrado_en: string | null;
           cerrado_por: string | null;
           clave: string | null;
@@ -3199,7 +3208,6 @@ export type Database = {
           es_planificado: boolean;
           estado: string;
           fin: string | null;
-          hallazgo: string | null;
           horometro_fin: number | null;
           horometro_inicio: number;
           id: string;
@@ -3216,8 +3224,10 @@ export type Database = {
         Insert: {
           actualizado_en?: string;
           actualizado_por?: string | null;
-          area_demora_id?: string | null;
-          area_parada_id?: string | null;
+          area_demora?: string | null;
+          area_demora_otro?: string | null;
+          area_parada?: string | null;
+          area_parada_otro?: string | null;
           cerrado_en?: string | null;
           cerrado_por?: string | null;
           clave?: string | null;
@@ -3233,7 +3243,6 @@ export type Database = {
           es_planificado: boolean;
           estado?: string;
           fin?: string | null;
-          hallazgo?: string | null;
           horometro_fin?: number | null;
           horometro_inicio: number;
           id?: string;
@@ -3250,8 +3259,10 @@ export type Database = {
         Update: {
           actualizado_en?: string;
           actualizado_por?: string | null;
-          area_demora_id?: string | null;
-          area_parada_id?: string | null;
+          area_demora?: string | null;
+          area_demora_otro?: string | null;
+          area_parada?: string | null;
+          area_parada_otro?: string | null;
           cerrado_en?: string | null;
           cerrado_por?: string | null;
           clave?: string | null;
@@ -3267,7 +3278,6 @@ export type Database = {
           es_planificado?: boolean;
           estado?: string;
           fin?: string | null;
-          hallazgo?: string | null;
           horometro_fin?: number | null;
           horometro_inicio?: number;
           id?: string;
@@ -3313,6 +3323,10 @@ export type Database = {
       };
     };
     Functions: {
+      cargo_asegurar: {
+        Args: { p_empresa: string; p_nombre: string };
+        Returns: string;
+      };
       cerrar_intervencion: {
         Args: {
           p_clave: string;
@@ -3347,7 +3361,9 @@ export type Database = {
         };
         Returns: {
           area_demora: string | null;
+          area_demora_otro: string | null;
           area_parada: string | null;
+          area_parada_otro: string | null;
           backlog_codigo: string | null;
           backlog_id: string | null;
           codigo: string;
@@ -3359,7 +3375,6 @@ export type Database = {
           es_planificado: boolean;
           estado: string;
           fin: string | null;
-          hallazgo: string | null;
           horometro_fin: number | null;
           horometro_inicio: number;
           id: string;
@@ -3426,6 +3441,7 @@ export type Database = {
           horometro: number;
           id: string;
           lugar_id: string | null;
+          tipo_medidor: string;
           movilizado: boolean;
         }[];
       };

@@ -10,7 +10,6 @@ import type {
 import { armarVistaPrevia } from "@/modules/intervenciones/application/vista-previa";
 import type { FechaHora } from "@/modules/intervenciones/domain/duracion";
 import { jpegParaPdf } from "@/shared/ui/comprimir-imagen";
-import { precargarFirma } from "../trabajos/modal-firma";
 import { MENSAJES } from "./mensajes-f40";
 
 const bajar = async (url: string) => {
@@ -22,18 +21,13 @@ const bajar = async (url: string) => {
   }
 };
 
-// La imagen de la firma propia se baja al abrir el formulario (no al hacer clic). Se renueva a los
-// 4 minutos, como su URL firmada.
-let firmaLista: Promise<Blob | null> | null = null;
-let firmaEn = 0;
-export function precargarFirmaPdf() {
-  if (!firmaLista || Date.now() - firmaEn > 240_000) {
-    firmaEn = Date.now();
-    firmaLista = precargarFirma()
-      .then((url) => (url ? bajar(url) : null))
-      .catch(() => null);
-  }
-  return firmaLista;
+// El logo de la empresa (encabezado del PDF), también al abrir el formulario. Se guarda ya en JPEG.
+let logoListo: Promise<Uint8Array | null> | null = null;
+export function precargarLogoPdf() {
+  logoListo ??= bajar("/api/empresa/logo")
+    .then((b) => (b ? jpegParaPdf(b) : null))
+    .catch(() => null);
+  return logoListo;
 }
 
 export async function pdfVistaPrevia(
@@ -72,18 +66,14 @@ export async function pdfVistaPrevia(
     return { error: datos.error.issues[0]?.message ?? MENSAJES.datos };
   const e = datos.data;
 
-  // La firma propia solo si el responsable es quien llena el formulario (la de otro sale al guardar).
-  const responsableId = c.intervencion
-    ? c.intervencion.responsableId
-    : (e.responsableId ?? null);
-  const propia = responsableId !== null && responsableId === c.personaId;
   const quedan = (c.intervencion?.fotos ?? []).filter(
     (f) => !e.quitarFotos.includes(f.id),
   );
 
-  // Todo a la vez: la firma (ya precargada al abrir el menú), las fotos guardadas y las nuevas.
-  const [firma, guardadas, nuevasJpeg] = await Promise.all([
-    propia ? precargarFirmaPdf() : Promise.resolve(null),
+  // Todo a la vez: el logo (ya precargado al abrir el formulario), las fotos guardadas y las nuevas.
+  // Sin firmas: el documento aún no está guardado; el PDF avisa en su lugar.
+  const [logo, guardadas, nuevasJpeg] = await Promise.all([
+    precargarLogoPdf(),
     Promise.all(
       quedan.map(
         async (f) =>
@@ -95,10 +85,7 @@ export async function pdfVistaPrevia(
     ),
     Promise.all(nuevas.map((f) => jpegParaPdf(f))),
   ]);
-  if (propia && !firma) return { error: MENSAJES.sin_firma };
-
   const mapa = new Map<string, Uint8Array>();
-  if (firma) mapa.set("mi-firma", new Uint8Array(await firma.arrayBuffer()));
   for (const [ruta, b] of guardadas) if (b) mapa.set(ruta, b);
   nuevasJpeg.forEach((b, i) => b && mapa.set(`nueva-${i}`, b));
 
@@ -106,10 +93,15 @@ export async function pdfVistaPrevia(
     opciones: c.opciones,
     intervencion: c.intervencion,
     equipoOt: c.equipoOt,
-    firmaPropia: firma ? "mi-firma" : null,
+    firmaPropia: null,
     ahora: c.ahora,
     nuevas: nuevas.length,
   });
   if (!r.ok) return { error: MENSAJES[r.error] ?? MENSAJES.datos };
-  return { pdf: pdfF40(r.value, c.opciones.empresa, mapa) };
+  return {
+    pdf: pdfF40(r.value, { empresa: c.opciones.empresa, logo, vistaPrevia: true }, mapa, {
+      motivos: c.opciones.motivos,
+      sistemas: c.opciones.sistemas,
+    }),
+  };
 }

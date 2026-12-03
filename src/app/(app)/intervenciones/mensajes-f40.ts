@@ -3,7 +3,12 @@ import { MAX_FOTOS_INTERVENCION } from "@/modules/intervenciones/domain/revision
 // Mismo texto clave en la app y en la base.
 export const MENSAJES: Record<string, string> = {
   salida_antes: "La salida debe ser posterior a la hora de parada.",
-  horometro_baja: "El horómetro de salida no puede ser menor que el de parada.",
+  horometro_baja:
+    "El horómetro de salida debe ser al menos 1 más que el de parada.",
+  horometro_diferencia_minima:
+    "El horómetro de salida debe ser al menos 1 más que el de parada.",
+  horometro_diferencia_maxima:
+    "En equipos por horas, la salida no puede pasar de 24 h sobre el horómetro de parada.",
   duplicado: "Ya hay una parada de este equipo con el mismo motivo y hora.",
   cruce:
     "Se cruza con otra parada del mismo equipo. Revisa las horas o marca «Confirmo el cruce».",
@@ -15,9 +20,11 @@ export const MENSAJES: Record<string, string> = {
   equipo_no_valido: "El equipo ya no está disponible. Recarga la página.",
   motivo_no_valido: "El motivo ya no está activo. Elige otro.",
   responsable_no_valido: "Esa persona ya no está activa. Elige otra.",
-  area_no_valida: "El área ya no está activa. Elige otra.",
-  intervencion_no_valida:
-    "Esta intervención ya tiene backlog o no tiene hallazgo.",
+  area_no_valida: "Elige el responsable de la parada y el de la demora de la lista.",
+  area_parada_otro:
+    "Escribe cuál es el otro responsable de la parada (3 a 80 caracteres).",
+  area_demora_otro:
+    "Escribe cuál es el otro responsable de la demora (3 a 80 caracteres).",
   horas_reales:
     "El tiempo real debe ser mayor que cero y no puede superar el tiempo entre parada y salida.",
   tipo_no_valido: "Marca el tipo de parada.",

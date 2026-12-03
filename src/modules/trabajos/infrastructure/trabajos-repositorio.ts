@@ -290,10 +290,10 @@ export function crearLectorTrabajos(db: SupabaseServidor): LectorTrabajos {
     },
 
     async empresa(empresaId) {
-      const e = await db
+      const q = db
         .from("empresas")
-        .select("planificador_puede_validar, zona_horaria")
-        .eq("id", empresaId)
+        .select("planificador_puede_validar, zona_horaria");
+      const e = await (empresaId ? q.eq("id", empresaId) : q)
         .maybeSingle()
         .then(una);
       return {

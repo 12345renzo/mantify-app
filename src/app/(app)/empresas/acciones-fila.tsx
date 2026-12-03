@@ -1,28 +1,38 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { valoresDe } from "@/modules/identidad/application/esquemas";
 import type {
   EmpresaResumen,
   Plan,
 } from "@/modules/plataforma/application/consultas";
+import {
+  CAMPOS_EMPRESA,
+  editarEmpresaSchema,
+  renovarEmpresaSchema,
+} from "@/modules/plataforma/application/esquemas";
 import { puedeRenovar } from "@/modules/plataforma/domain/estado-membresia";
 import {
   calcularFinMembresia,
   calcularInicioNuevaMembresia,
 } from "@/modules/plataforma/domain/regla-nueva-membresia";
 import { diasEntre, type FechaISO } from "@/shared/kernel/fechas";
-import { boton, campo, etiqueta } from "@/shared/ui/estilos";
+import { Campo } from "@/shared/ui/campo";
+import { campo, etiqueta } from "@/shared/ui/estilos";
+import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { formatoFecha, formatoMoneda } from "@/shared/ui/formato";
 import { Modal } from "@/shared/ui/modal";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
 import {
   darDeBajaAction,
   editarEmpresaAction,
   renovarEmpresaAction,
   type EstadoFormulario,
 } from "./actions";
+import { CamposEmpresa, prepararLogo, validarEmpresa } from "./campos-empresa";
 
+// 44 px de alto en el celular (área táctil); compactos desde sm: dentro de la tabla.
 const enlace =
-  "rounded-md border border-transparent px-2 py-1 text-xs font-semibold transition-colors hover:border-border hover:bg-surface-2";
+  "inline-flex min-h-11 items-center rounded-md border border-transparent px-3 py-1 text-xs font-semibold transition-colors hover:border-border hover:bg-surface-2 sm:min-h-0 sm:px-2";
 
 export function AccionesFila({
   empresa,
@@ -33,15 +43,9 @@ export function AccionesFila({
   planes: Plan[];
   hoy: FechaISO;
 }) {
-  const [abierto, setAbierto] = useState<"editar" | "renovar" | "baja" | null>(
-    null,
-  );
-  const [vez, setVez] = useState(0);
-  const abrir = (cual: "editar" | "renovar" | "baja") => {
-    setVez((n) => n + 1);
-    setAbierto(cual);
-  };
-  const cerrar = () => setAbierto(null);
+  const baja = useModal();
+  const renovar = useModal();
+  const editar = useModal();
 
   const inicio = calcularInicioNuevaMembresia(
     empresa.fechaFin,
@@ -56,7 +60,7 @@ export function AccionesFila({
       {empresa.estado !== "INACTIVA" && (
         <button
           type="button"
-          onClick={() => abrir("baja")}
+          onClick={baja.abrir}
           className={`${enlace} text-bad`}
         >
           Dar de baja
@@ -65,7 +69,7 @@ export function AccionesFila({
       {puedeRenovar(empresa.estado) && (
         <button
           type="button"
-          onClick={() => abrir("renovar")}
+          onClick={renovar.abrir}
           className={`${enlace} text-fg`}
         >
           Renovar
@@ -73,77 +77,55 @@ export function AccionesFila({
       )}
       <button
         type="button"
-        onClick={() => abrir("editar")}
-        className="rounded-md border border-primary/20 bg-primary-soft px-2 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary/35 hover:bg-primary-soft/70"
+        onClick={editar.abrir}
+        className={`${enlace} border-primary/20 bg-primary-soft text-primary hover:border-primary/35 hover:bg-primary-soft/70`}
       >
         Editar
       </button>
 
+      {/* Solo confirmar: sin aviso al salir. */}
       <Modal
-        abierto={abierto === "baja"}
-        onCerrar={cerrar}
+        abierto={baja.abierto}
+        onCerrar={baja.cerrar}
         titulo="Dar de baja"
         descripcion={`¿Estás seguro de dar de baja a ${empresa.nombre}?`}
       >
         <FormBaja
-          key={vez}
+          key={baja.vez}
           empresaId={empresa.id}
           diasPerdidos={Math.max(dias, 0)}
-          onCerrar={cerrar}
+          onCerrar={baja.cerrar}
         />
       </Modal>
       <Modal
-        abierto={abierto === "renovar"}
-        onCerrar={cerrar}
+        abierto={renovar.abierto}
+        onCerrar={renovar.cerrar}
+        confirmarSalida
         titulo="Renovar membresía"
         descripcion={`${empresa.nombre}. 30 días al precio actual del plan elegido.`}
       >
         <FormRenovar
-          key={vez}
+          key={renovar.vez}
           empresa={empresa}
           planes={planes}
           inicio={inicio}
-          onCerrar={cerrar}
+          onCerrar={renovar.cerrar}
         />
       </Modal>
       <Modal
-        abierto={abierto === "editar"}
-        onCerrar={cerrar}
+        abierto={editar.abierto}
+        onCerrar={editar.cerrar}
+        confirmarSalida
+        ancho
         titulo="Editar empresa"
         descripcion="El plan no se cambia aquí: se elige al renovar."
       >
-        <FormEditar key={vez} empresa={empresa} onCerrar={cerrar} />
+        <FormEditar
+          key={editar.vez}
+          empresa={empresa}
+          onCerrar={editar.cerrar}
+        />
       </Modal>
-    </div>
-  );
-}
-
-function Pie({
-  estado,
-  pendiente,
-  texto,
-  onCerrar,
-  clase = boton.primario,
-}: {
-  estado: EstadoFormulario;
-  pendiente: boolean;
-  texto: string;
-  onCerrar: () => void;
-  clase?: string;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-      {estado.error && (
-        <p className="mr-auto text-sm text-bad" aria-live="polite">
-          {estado.error}
-        </p>
-      )}
-      <button type="button" onClick={onCerrar} className={boton.secundario}>
-        Cancelar
-      </button>
-      <button type="submit" disabled={pendiente} className={clase}>
-        {pendiente ? "Guardando…" : texto}
-      </button>
     </div>
   );
 }
@@ -157,27 +139,24 @@ function FormBaja({
   diasPerdidos: number;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: EstadoFormulario, fd: FormData) => {
-      const r = await darDeBajaAction(previo, fd);
-      if (r.exito) onCerrar();
-      return r;
-    },
-    {},
-  );
+  const f = useFormulario<EstadoFormulario>({
+    accion: darDeBajaAction,
+    onListo: onCerrar,
+    refrescar: true,
+  });
   return (
-    <form action={enviar}>
+    <form {...f.form}>
       <input type="hidden" name="empresaId" value={empresaId} />
       <p className="p-6 text-sm leading-relaxed">
         Sus usuarios no podrán entrar hasta que renueve.
         {diasPerdidos > 0 &&
           ` Perderá ${diasPerdidos === 1 ? "el día que le queda" : `los ${diasPerdidos} días que le quedan`}.`}
       </p>
-      <Pie
-        estado={estado}
-        pendiente={pendiente}
+      <PieFormulario
+        estado={f.estado}
+        pendiente={f.pendiente}
         texto="Sí, dar de baja"
-        clase={boton.peligro}
+        peligro
         onCerrar={onCerrar}
       />
     </form>
@@ -195,17 +174,18 @@ function FormRenovar({
   inicio: FechaISO;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: EstadoFormulario, fd: FormData) => {
-      const r = await renovarEmpresaAction(previo, fd);
-      if (r.exito) onCerrar();
-      return r;
-    },
-    {},
-  );
-  const e = estado.errores ?? {};
+  const f = useFormulario<EstadoFormulario>({
+    accion: renovarEmpresaAction,
+    onListo: onCerrar,
+    refrescar: true,
+    validar: (fd) =>
+      erroresZod(
+        renovarEmpresaSchema,
+        valoresDe(fd, ["empresaId", "planId", "referencia"]),
+      ),
+  });
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="empresaId" value={empresa.id} />
       <div className="grid gap-5 p-6">
         <fieldset>
@@ -253,28 +233,33 @@ function FormRenovar({
               );
             })}
           </div>
-          {e.planId && <p className="mt-1.5 text-sm text-bad">{e.planId}</p>}
+          {f.errores.planId && (
+            <p data-error className="mt-1.5 text-sm text-bad" role="alert">
+              {f.errores.planId}
+            </p>
+          )}
         </fieldset>
         <p className="rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm tabular-nums">
           Cubrirá del <strong>{formatoFecha(inicio)}</strong> al{" "}
           <strong>{formatoFecha(calcularFinMembresia(inicio))}</strong>
         </p>
-        <div>
-          <label htmlFor="referencia" className={etiqueta}>
-            N.º de operación{" "}
-            <span className="font-normal text-muted">(opcional)</span>
-          </label>
+        <Campo
+          id="referencia"
+          label="N.º de operación"
+          opcional
+          error={f.errores.referencia}
+        >
           <input
             id="referencia"
             name="referencia"
             maxLength={80}
             className={campo}
           />
-        </div>
+        </Campo>
       </div>
-      <Pie
-        estado={estado}
-        pendiente={pendiente}
+      <PieFormulario
+        estado={f.estado}
+        pendiente={f.pendiente}
         texto="Renovar y registrar pago"
         onCerrar={onCerrar}
       />
@@ -289,71 +274,38 @@ function FormEditar({
   empresa: EmpresaResumen;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: EstadoFormulario, fd: FormData) => {
-      const r = await editarEmpresaAction(previo, fd);
-      if (r.exito) onCerrar();
-      return r;
-    },
-    {},
-  );
-  const v = estado.valores ?? {
-    nombre: empresa.nombre,
-    ruc: empresa.ruc,
-    razonSocial: empresa.razonSocial ?? "",
-    correoContacto: empresa.correoContacto ?? "",
-    diasGracia: String(empresa.diasGracia),
-  };
-  const e = estado.errores ?? {};
-  const campos: {
-    id: string;
-    label: string;
-    opcional?: boolean;
-    ancho?: boolean;
-    props?: React.InputHTMLAttributes<HTMLInputElement>;
-  }[] = [
-    { id: "nombre", label: "Nombre comercial", ancho: true },
-    { id: "ruc", label: "RUC", props: { inputMode: "numeric", maxLength: 11 } },
-    { id: "razonSocial", label: "Razón social", opcional: true },
-    {
-      id: "correoContacto",
-      label: "Correo de contacto",
-      opcional: true,
-      props: { type: "email" },
-    },
-    {
-      id: "diasGracia",
-      label: "Días de gracia",
-      props: { type: "number", min: 0, max: 30, step: 1 },
-    },
-  ];
+  const f = useFormulario<EstadoFormulario>({
+    accion: editarEmpresaAction,
+    onListo: onCerrar,
+    refrescar: true,
+    validar: (fd) =>
+      validarEmpresa(
+        editarEmpresaSchema,
+        ["empresaId", ...CAMPOS_EMPRESA.filter((c) => c !== "planId")],
+        fd,
+      ),
+    preparar: prepararLogo,
+  });
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="empresaId" value={empresa.id} />
       <div className="grid gap-5 p-6 sm:grid-cols-2">
-        {campos.map((c) => (
-          <div key={c.id} className={c.ancho ? "sm:col-span-2" : ""}>
-            <label htmlFor={c.id} className={etiqueta}>
-              {c.label}
-              {c.opcional && (
-                <span className="ml-1 font-normal text-muted">(opcional)</span>
-              )}
-            </label>
-            <input
-              id={c.id}
-              name={c.id}
-              defaultValue={v[c.id]}
-              className={campo}
-              aria-invalid={e[c.id] ? true : undefined}
-              {...c.props}
-            />
-            {e[c.id] && <p className="mt-1.5 text-sm text-bad">{e[c.id]}</p>}
-          </div>
-        ))}
+        <CamposEmpresa
+          errores={f.errores}
+          tieneLogo={empresa.tieneLogo}
+          empresaId={empresa.id}
+          valores={{
+            nombre: empresa.nombre,
+            ruc: empresa.ruc,
+            razonSocial: empresa.razonSocial ?? "",
+            correoContacto: empresa.correoContacto ?? "",
+            diasGracia: String(empresa.diasGracia),
+          }}
+        />
       </div>
-      <Pie
-        estado={estado}
-        pendiente={pendiente}
+      <PieFormulario
+        estado={f.estado}
+        pendiente={f.pendiente}
         texto="Guardar cambios"
         onCerrar={onCerrar}
       />

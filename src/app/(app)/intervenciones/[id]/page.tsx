@@ -18,7 +18,11 @@ import { boton, cabeceraSeccion, tarjeta } from "@/shared/ui/estilos";
 import { IconoAtras, IconoIntervencion } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../../encabezado";
 import { ModalEliminar, ModalF40, ModalVb } from "../formulario-f40";
-import { ModalBacklogHallazgo } from "../modales-intervencion";
+import {
+  nombreResponsable,
+  RESPONSABLES_DEMORA,
+  RESPONSABLES_PARADA,
+} from "@/modules/intervenciones/domain/responsables";
 import { BotonWhatsapp } from "../whatsapp";
 
 export const metadata: Metadata = { title: "Intervención" };
@@ -39,7 +43,7 @@ export default function IntervencionPage({
         fallback={
           <div className="flex flex-col gap-6">
             <Esqueleto alto="h-16" />
-            <Esqueleto alto="h-72" />
+            <Esqueleto alto="h-72" cargando="Cargando intervención…" />
           </div>
         }
       >
@@ -61,6 +65,9 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   // la página redirige y esto se descarta). Sin URL firmadas: esas llegan después (`urls`).
   const pedida = repos.lector.obtener(id, false);
   pedida.catch(() => {});
+  // La zona horaria de la empresa también: así la página espera un solo viaje, no dos en fila.
+  const empresa = repos.trabajos.lector.empresa(null);
+  empresa.catch(() => {});
   const actor = await exigirAccesoEnPagina({
     accion: "leer",
     recurso: "intervenciones",
@@ -70,7 +77,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
     ? opcionesIntervencion(actor, repos)
     : null;
   pedidas?.catch(() => {}); // si al final no se usan, que un fallo no quede sin atender
-  const r = await verIntervencion(actor, id, repos, undefined, pedida);
+  const r = await verIntervencion(actor, id, repos, undefined, pedida, empresa);
   if (!r.ok) throw r.error;
   if (!r.value) notFound();
   const {
@@ -79,7 +86,6 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
     edita,
     valida,
     elimina,
-    creaBacklog,
     ahora,
   } = r.value;
   // Fotos y firmas se muestran cuando lleguen sus URL, sin frenar el resto de la página.
@@ -143,7 +149,6 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                 />
               </>
             )}
-            {creaBacklog && <ModalBacklogHallazgo intervencion={p} />}
             {(edita || cierra) && pedidas && (
               <Suspense fallback={null}>
                 <FormularioF40
@@ -210,7 +215,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           />
           <Dato
             etiqueta="Resp. parada / demora"
-            valor={`${p.areaParada ?? "—"} / ${p.areaDemora ?? "—"}`}
+            valor={`${nombreResponsable(RESPONSABLES_PARADA, p.areaParada, p.areaParadaOtro) ?? "—"} / ${nombreResponsable(RESPONSABLES_DEMORA, p.areaDemora, p.areaDemoraOtro) ?? "—"}`}
           />
           <Dato
             etiqueta="Sistemas"
@@ -241,19 +246,16 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
               <dd className="mt-0.5 whitespace-pre-line">{p.observaciones}</dd>
             </div>
           )}
-          {p.hallazgo && (
-            <div className="sm:col-span-3">
-              <dt className="text-xs text-muted">Hallazgo</dt>
-              <dd className="mt-0.5 whitespace-pre-line">
-                {p.hallazgo}
-                {p.backlog && (
-                  <Link
-                    href={`/trabajos/${p.backlog.id}`}
-                    className="ml-2 font-mono text-xs font-semibold text-primary hover:underline"
-                  >
-                    Backlog {p.backlog.codigo}
-                  </Link>
-                )}
+          {p.backlog && (
+            <div>
+              <dt className="text-xs text-muted">Backlog</dt>
+              <dd className="mt-0.5">
+                <Link
+                  href={`/trabajos/${p.backlog.id}`}
+                  className="font-mono text-xs font-semibold text-primary hover:underline"
+                >
+                  {p.backlog.codigo}
+                </Link>
               </dd>
             </div>
           )}

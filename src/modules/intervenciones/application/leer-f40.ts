@@ -1,3 +1,13 @@
+import type { z } from "zod";
+import { problemaHorometro, type Medidor } from "../domain/revision-intervencion";
+import { parsearHorometro } from "@/modules/equipos/domain/horometro";
+import {
+  cerrarOtSchema,
+  cerrarSchema,
+  editarSchema,
+  registrarSchema,
+} from "./esquemas";
+
 // Lectura del formulario F-40 (FormData → objeto para los esquemas). La usan las acciones al guardar
 // y el navegador en «Previsualizar PDF», así los dos leen exactamente lo mismo.
 
@@ -16,11 +26,12 @@ const CAMPOS_F40 = [
   "lugar",
   "frente",
   "areaParada",
+  "areaParadaOtro",
   "areaDemora",
+  "areaDemoraOtro",
   "supervisorId",
   "sistemaOtro",
   "observaciones",
-  "hallazgo",
   "confirmarCruce",
   "clave",
 ];
@@ -95,4 +106,83 @@ export function leerF40(fd: FormData, extra: string[]) {
       sistemas: JSON.stringify(sistemas),
     },
   };
+}
+
+export type ModoF40 = "registrar" | "cerrar" | "editar" | "ot";
+
+// Campos de cada modo además del F-40 (los de inicio solo existen si no hay una intervención abierta).
+const EXTRA: Record<ModoF40, string[]> = {
+  registrar: [
+    "equipoId",
+    "inicio",
+    "horometroInicio",
+    "responsableId",
+    "responsableExterno",
+  ],
+  cerrar: ["intervencionId"],
+  editar: ["intervencionId", "version"],
+  ot: [
+    "backlogId",
+    "inicio",
+    "horometroInicio",
+    "responsableId",
+    "responsableExterno",
+    "sintoma",
+    "componente",
+    "modoFalla",
+    "causaOtra",
+    "accion",
+    "estadoFinal",
+    "proxHorometro",
+    "proxTipo",
+    "generarBacklogs",
+  ],
+};
+
+export const ESQUEMAS_F40 = {
+  registrar: registrarSchema,
+  cerrar: cerrarSchema,
+  editar: editarSchema,
+  ot: cerrarOtSchema,
+} satisfies Record<ModoF40, z.ZodType>;
+
+// Lo que valida el esquema de cada modo (la acción en el servidor y el formulario en el navegador).
+export function leerF40Modo(fd: FormData, modo: ModoF40) {
+  const { objeto, valores } = leerF40(fd, EXTRA[modo]);
+  return {
+    valores,
+    objeto:
+      modo === "ot"
+        ? {
+            ...objeto,
+            causas: textos(fd, "causas"),
+            pendientes: textos(fd, "pendiente")
+              .map((t) => t.trim())
+              .filter(Boolean),
+          }
+        : objeto,
+  };
+}
+
+export const MENSAJES_HOROMETRO = {
+  HOROMETRO_BAJA: (inicio: number) =>
+    `Debe ser al menos 1 más que el horómetro de parada (${inicio}).`,
+  HOROMETRO_DIFERENCIA_MAXIMA: (inicio: number) =>
+    `En equipos por horas la salida no puede pasar de ${inicio + 24} (parada + 24).`,
+};
+
+// 6 contra 4: mínimo 1 más y, si el equipo mide en horas, máximo 24 más. Null si no aplica o está bien.
+export function errorHorometroFin(
+  inicioTexto: string | number | undefined,
+  finTexto: string,
+  medidor: Medidor | undefined,
+): string | null {
+  const inicio =
+    typeof inicioTexto === "number"
+      ? inicioTexto
+      : parsearHorometro(inicioTexto ?? "");
+  const fin = parsearHorometro(finTexto);
+  if (inicio === null || fin === null) return null;
+  const p = problemaHorometro(inicio, fin, medidor);
+  return p ? MENSAJES_HOROMETRO[p](inicio) : null;
 }

@@ -71,6 +71,11 @@ test("crear → desactivar (baja el cupo) → reactivar con persona → entrar",
   await nueva.getByLabel("Correo para ingresar").fill(CORREO);
   await nueva.getByLabel("Nombres").fill("Eva");
   await nueva.getByLabel("Apellidos").fill(APELLIDO);
+  // El cargo es obligatorio; «Otro…» lo agrega a los cargos de la empresa (o reutiliza uno igual).
+  await nueva.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(nueva.getByText("Elige un cargo.")).toBeVisible();
+  await nueva.getByLabel("Cargo", { exact: true }).selectOption("OTRO");
+  await nueva.getByLabel("Otro cargo").fill("Operador E2E");
   await nueva.getByRole("button", { name: "Crear cuenta" }).click();
   await claveMostrada(page, "Nueva cuenta");
   await irAFila(page);

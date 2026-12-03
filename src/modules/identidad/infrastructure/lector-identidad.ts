@@ -8,7 +8,7 @@ import { nombreCompleto } from "../domain/reglas-persona-cuenta";
 export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
   return {
     async personal(empresaId): Promise<Personal | null> {
-      const [empresa, personas, cuentas, usados, tope] = await Promise.all([
+      const [empresa, personas, cuentas, usados, tope, cargos] = await Promise.all([
         db
           .from("empresas")
           .select("id, nombre")
@@ -17,7 +17,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
         db
           .from("personas")
           .select(
-            "id, nombres, apellidos, tipo_documento, numero_documento, cargo, telefono, tipo_vinculo, estado",
+            "id, nombres, apellidos, tipo_documento, numero_documento, cargo_id, cargo:cargos!personas_cargo_fkey(nombre), telefono, tipo_vinculo, estado",
           )
           .eq("empresa_id", empresaId)
           .order("estado")
@@ -37,8 +37,14 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
           .eq("empresa_id", empresaId)
           .eq("estado", "ACTIVA"),
         db.rpc("cupo_cuentas", { p_empresa_id: empresaId }),
+        db
+          .from("cargos")
+          .select("id, nombre, activo")
+          .eq("empresa_id", empresaId)
+          .order("nombre")
+          .limit(500),
       ]);
-      for (const r of [empresa, personas, cuentas, usados, tope]) {
+      for (const r of [empresa, personas, cuentas, usados, tope, cargos]) {
         if (r.error) throw aDomainError(r.error);
       }
       if (!empresa.data) return null;
@@ -56,6 +62,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
       return {
         empresa: { id: empresa.data.id, nombre: empresa.data.nombre },
         cupo: { usados: usados.count ?? 0, maximo: tope.data ?? null },
+        cargos: cargos.data ?? [],
         personas: filasPersonas.map((p) => ({
           id: p.id,
           nombres: p.nombres,
@@ -65,7 +72,8 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
             : null,
           tipoDocumento: p.tipo_documento,
           numeroDocumento: p.numero_documento,
-          cargo: p.cargo,
+          cargo: p.cargo?.nombre ?? null,
+          cargoId: p.cargo_id,
           telefono: p.telefono,
           tipoVinculo: p.tipo_vinculo,
           activa: p.estado === "ACTIVA",
@@ -90,7 +98,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
         personaId
           ? db
               .from("personas")
-              .select("nombres, apellidos, tipo_documento, numero_documento, cargo, telefono, tipo_vinculo, estado")
+              .select("nombres, apellidos, tipo_documento, numero_documento, cargo:cargos!personas_cargo_fkey(nombre), telefono, tipo_vinculo, estado")
               .eq("id", personaId)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
@@ -112,7 +120,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
           apellidos: p.apellidos,
           tipoDocumento: p.tipo_documento,
           numeroDocumento: p.numero_documento,
-          cargo: p.cargo,
+          cargo: p.cargo?.nombre ?? null,
           telefono: p.telefono,
           tipoVinculo: p.tipo_vinculo,
           activa: p.estado === "ACTIVA",
@@ -134,7 +142,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
         actor.personaId
           ? db
               .from("personas")
-              .select("nombres, apellidos, cargo")
+              .select("nombres, apellidos, cargo:cargos!personas_cargo_fkey(nombre)")
               .eq("id", actor.personaId)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
@@ -150,7 +158,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
       if (empresa.error) throw aDomainError(empresa.error);
       return {
         nombre: persona.data ? nombreCompleto(persona.data) : null,
-        cargo: persona.data?.cargo ?? null,
+        cargo: persona.data?.cargo?.nombre ?? null,
         empresa: empresa.data?.nombre ?? null,
       };
     },

@@ -20,7 +20,7 @@ export async function CuentasEmpresa({ empresaId }: { empresaId: string }) {
   const r = await verPersonal(actor, empresaId, lector);
   if (!r.ok) throw r.error;
   if (!r.value) return null;
-  const { cuentas, cupo, personas } = r.value;
+  const { cuentas, cupo, personas, cargos } = r.value;
   const tienePlanificador = cuentas.some(
     (c) => c.rol === "PLANIFICADOR" && c.activa && c.persona,
   );
@@ -65,7 +65,7 @@ export async function CuentasEmpresa({ empresaId }: { empresaId: string }) {
               key={c.id}
               className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-sm transition-colors hover:bg-surface-2/50 sm:px-6 ${c.activa ? "" : "text-muted"}`}
             >
-              <span className="min-w-0 flex-1 truncate font-medium">
+              <span className="min-w-0 basis-full truncate font-medium sm:basis-0 sm:flex-1" title={c.correo}>
                 {c.correo}
               </span>
               <span className="rounded-md border border-border bg-surface-2/60 px-2 py-0.5 text-xs text-muted">
@@ -82,11 +82,12 @@ export async function CuentasEmpresa({ empresaId }: { empresaId: string }) {
                   Inactiva
                 </span>
               )}
-              <span className="flex items-center gap-3">
+              <span className="ml-auto flex items-center gap-3">
                 <AccionesCuenta
                   cuenta={c}
                   etiquetaRol={esRol(c.rol) ? ETIQUETA_ROL[c.rol] : c.rol}
                   personasLibres={personasLibres}
+                  cargos={cargos}
                   conCupo={conCupo}
                   acciones={{
                     asignar: asignarPersonaAction,
@@ -126,6 +127,7 @@ export async function CuentasEmpresa({ empresaId }: { empresaId: string }) {
               })),
             }}
             personasLibres={personasLibres}
+            cargos={cargos}
             textoBoton="Crear cuenta"
           />
         ) : (

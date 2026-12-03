@@ -1,3 +1,5 @@
+-- ⚠ HISTORIAL, NO VOLVER A EJECUTAR: estas versiones de _intervencion_firmar / intervencion_detalle usan
+-- intervencion_firmas.cargo (texto), que se eliminó el 2026-12-03. La versión vigente está en cargos.sql (paso 3).
 -- Fase 3 (2026-11-30): formato F-40 y V°B° del supervisor en Registro de intervenciones. Ya aplicado.
 begin;
 

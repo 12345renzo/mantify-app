@@ -2,7 +2,10 @@
 // nada. Revisa lo que se puede revisar sin la base; cruces, fecha futura y firmas se revisan al Guardar.
 import { duracionHoras, type FechaHora } from "../domain/duracion";
 import { horasRealesValidas } from "../domain/acceso";
-import { MAX_FOTOS_INTERVENCION } from "../domain/revision-intervencion";
+import {
+  MAX_FOTOS_INTERVENCION,
+  problemaHorometro,
+} from "../domain/revision-intervencion";
 import type { VistaPreviaEntrada } from "./esquemas";
 import type { IntervencionDetalle, OpcionesIntervencion } from "./repositorios";
 
@@ -31,7 +34,11 @@ export function armarVistaPrevia(
   const horometroInicio = p?.horometroInicio ?? e.horometroInicio;
   if (!inicio || horometroInicio === undefined) return falla("datos");
   if (e.fin <= inicio) return falla("salida_antes");
-  if (e.horometroFin < horometroInicio) return falla("horometro_baja");
+  const eq = o.equipos.find(
+    (x) => x.id === (p?.equipoId ?? e.equipoId) || x.codigo === c.equipoOt,
+  );
+  const horometro = problemaHorometro(horometroInicio, e.horometroFin, eq?.tipoMedidor);
+  if (horometro) return falla(horometro.toLowerCase());
   const duracion = duracionHoras(inicio, e.fin);
   if (!horasRealesValidas(e.horasReales, duracion))
     return falla("horas_reales");
@@ -79,9 +86,10 @@ export function armarVistaPrevia(
       responsableId,
       responsable,
       descripcion: e.tareas.map((t) => t.descripcion).join("\n"),
-      hallazgo: e.hallazgo,
-      areaDemora: e.areaDemora,
       areaParada: e.areaParada,
+      areaParadaOtro: e.areaParada === "OTROS" ? e.areaParadaOtro : null,
+      areaDemora: e.areaDemora,
+      areaDemoraOtro: e.areaDemora === "OTROS" ? e.areaDemoraOtro : null,
       estado: "CERRADA",
       cruceConfirmado: false,
       backlog: null,
@@ -100,7 +108,7 @@ export function armarVistaPrevia(
       vbEstado: "PENDIENTE",
       vbNota: null,
       sistema: sistemas[0]?.nombre ?? null,
-      flota: "",
+      flota: p?.flota ?? eq?.categoria ?? "",
       creadoEn: "",
       nFotos: quedan.length + c.nuevas,
       fotos: [
@@ -116,8 +124,6 @@ export function armarVistaPrevia(
       motivoId: motivo.id,
       lugarId: null,
       frenteId: null,
-      areaParadaId: null,
-      areaDemoraId: null,
       sistemas,
       tareas: e.tareas.map((t) => ({
         descripcion: t.descripcion,

@@ -26,7 +26,15 @@ export const personaSchema = z
         (v) => v === null || /^[A-Z0-9]{6,15}$/.test(v),
         "Entre 6 y 15 letras o números.",
       ),
-    cargo: opcional(80),
+    // Un cargo de la empresa, u «OTRO» con el nombre en cargoNuevo (la base lo crea o reutiliza).
+    cargoId: z
+      .string()
+      .refine((v) => v !== "", "Elige un cargo.")
+      .refine(
+        (v) => v === "OTRO" || z.uuid().safeParse(v).success,
+        "Cargo no válido.",
+      ),
+    cargoNuevo: opcional(80),
     telefono: z
       .string()
       .trim()
@@ -40,8 +48,32 @@ export const personaSchema = z
   .refine((p) => (p.tipoDocumento === null) === (p.numeroDocumento === null), {
     message: "Indica tipo y número de documento juntos.",
     path: ["numeroDocumento"],
-  });
+  })
+  .refine((p) => p.cargoId !== "OTRO" || p.cargoNuevo !== null, {
+    message: "Escribe el cargo.",
+    path: ["cargoNuevo"],
+  })
+  .transform(({ cargoId, cargoNuevo, ...p }) => ({
+    ...p,
+    cargoId: cargoId === "OTRO" ? null : cargoId,
+    cargoNuevo: cargoId === "OTRO" ? cargoNuevo : null,
+  }));
 export type PersonaEntrada = z.output<typeof personaSchema>;
+
+export const CAMPOS_PERSONA = [
+  "nombres",
+  "apellidos",
+  "tipoDocumento",
+  "numeroDocumento",
+  "cargoId",
+  "cargoNuevo",
+  "telefono",
+  "tipoVinculo",
+] as const;
+
+// Campos del formulario como texto (lo que falta, vacío): igual en el navegador y en la server action.
+export const valoresDe = (fd: FormData, campos: readonly string[]) =>
+  Object.fromEntries(campos.map((c) => [c, String(fd.get(c) ?? "")]));
 
 const correo = z
   .email("Correo no válido.")

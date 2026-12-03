@@ -12,6 +12,10 @@ import type { SupabaseServidor } from "@/shared/supabase/server";
 import type { DatosF40, TipoParada } from "../application/esquemas";
 import type { EstadoFinal } from "../application/repositorios";
 import type {
+  ResponsableDemora,
+  ResponsableParada,
+} from "../domain/responsables";
+import type {
   EstadoIntervencion,
   EstadoVb,
   LectorIntervenciones,
@@ -30,8 +34,6 @@ type Detalle = {
   motivo_id: string;
   lugar_id: string | null;
   frente_id: string | null;
-  area_parada_id: string | null;
-  area_demora_id: string | null;
   vb_por: string | null;
   vb_en: string | null;
   sistemas: { sistema_id: string | null; nombre: string }[];
@@ -92,7 +94,9 @@ function jsonF40(d: DatosF40) {
     lugar: d.lugar,
     frente: d.frente,
     area_parada: d.areaParada,
+    area_parada_otro: d.areaParadaOtro ?? "",
     area_demora: d.areaDemora,
+    area_demora_otro: d.areaDemoraOtro ?? "",
     supervisor_id: d.supervisorId,
     sistemas: [
       ...d.sistemas.map((id) => ({ sistema_id: id })),
@@ -106,7 +110,6 @@ function jsonF40(d: DatosF40) {
       observacion: m.observacion ?? "",
     })),
     observaciones: d.observaciones ?? "",
-    hallazgo: d.hallazgo ?? "",
     ...(d.engrase
       ? {
           engrase: {
@@ -140,9 +143,10 @@ function aIntervencion(f: FilaReporte): Intervencion {
     responsableId: f.responsable_id,
     responsable: f.responsable ?? "—",
     descripcion: f.descripcion,
-    hallazgo: f.hallazgo,
-    areaDemora: f.area_demora,
-    areaParada: f.area_parada,
+    areaParada: f.area_parada as ResponsableParada | null,
+    areaParadaOtro: f.area_parada_otro,
+    areaDemora: f.area_demora as ResponsableDemora | null,
+    areaDemoraOtro: f.area_demora_otro,
     estado: f.estado as EstadoIntervencion,
     cruceConfirmado: f.cruce_confirmado,
     backlog:
@@ -251,8 +255,6 @@ export function crearLectorIntervenciones(
         motivoId: d.motivo_id,
         lugarId: d.lugar_id,
         frenteId: d.frente_id,
-        areaParadaId: d.area_parada_id,
-        areaDemoraId: d.area_demora_id,
         sistemas: d.sistemas.map((x) => ({
           sistemaId: x.sistema_id,
           nombre: x.nombre,
@@ -327,11 +329,31 @@ export function crearLectorIntervenciones(
       return data?.nombre ?? "";
     },
 
+    async catalogosPdf(empresaId) {
+      const [motivos, sistemas] = await Promise.all([
+        db
+          .from("motivos_parada")
+          .select("codigo, nombre")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("codigo")
+          .then(lista),
+        db
+          .from("sistemas_mantenimiento")
+          .select("nombre")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .order("orden")
+          .order("nombre")
+          .then(lista),
+      ]);
+      return { motivos, sistemas };
+    },
+
     async opciones(empresaId) {
       const [
         equipos,
         motivos,
-        areas,
         personas,
         ubicaciones,
         sistemas,
@@ -346,13 +368,6 @@ export function crearLectorIntervenciones(
           .eq("empresa_id", empresaId)
           .eq("activo", true)
           .order("codigo")
-          .then(lista),
-        db
-          .from("areas_responsables")
-          .select("id, nombre, tipo")
-          .eq("empresa_id", empresaId)
-          .eq("activo", true)
-          .order("nombre")
           .then(lista),
         db.rpc("personas_activas").then(lista),
         db
@@ -399,6 +414,8 @@ export function crearLectorIntervenciones(
           categoria: e.categoria,
           movilizado: e.movilizado,
           horometro: Number(e.horometro),
+          // Solo «HORAS» lleva el tope de 24 en el navegador; si no llega, no se topa (el trigger igual revisa).
+          tipoMedidor: e.tipo_medidor === "HORAS" ? "HORAS" : "KILOMETROS",
           frenteId: e.frente_id,
           lugarId: e.lugar_id,
         })),
@@ -407,10 +424,6 @@ export function crearLectorIntervenciones(
           codigo: m.codigo,
           nombre: m.nombre,
           esPlanificado: m.es_planificado === true && m.codigo !== "MCI",
-        })),
-        areas: areas.map((a) => ({
-          ...a,
-          tipo: a.tipo as "DEMORA" | "PARADA",
         })),
         personas,
         lugares: ubic("LUGAR"),
@@ -555,7 +568,6 @@ export function crearIntervencionesRepositorio(
           responsable: f.responsable,
           area_demora: f.areaDemora ?? "",
           area_parada: f.areaParada ?? "",
-          hallazgo: f.hallazgo ?? "",
         })),
       });
       if (error) return err(aDomainError(error));

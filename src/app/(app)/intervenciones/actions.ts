@@ -1,11 +1,9 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import { LIMITES_IMPORTACION } from "@/modules/equipos/domain/importacion";
 import {
-  backlogDesdeHallazgo,
   cerrarIntervencion,
   importarIntervenciones,
   registrarIntervencion,
@@ -16,7 +14,6 @@ import {
   type ResumenImportacion,
 } from "@/modules/intervenciones/application/casos-uso";
 import {
-  backlogHallazgoSchema,
   cerrarSchema,
   cerrarOtSchema,
   editarSchema,
@@ -24,8 +21,7 @@ import {
   vbSchema,
 } from "@/modules/intervenciones/application/esquemas";
 import {
-  leerF40,
-  textos,
+  leerF40Modo,
   valoresDe,
 } from "@/modules/intervenciones/application/leer-f40";
 import { MAX_FOTOS_INTERVENCION } from "@/modules/intervenciones/domain/revision-intervencion";
@@ -57,7 +53,38 @@ const primerError = (e: z.ZodError) =>
     ]),
   );
 
+// Errores que se pueden atribuir a un campo: van debajo de ese campo (los demás, al pie del modal).
+const CAMPO_ERROR: Record<string, string> = {
+  salida_antes: "fin",
+  fecha_futura: "fin",
+  fecha_antes_observacion: "fin",
+  horometro_baja: "horometroFin",
+  horometro_diferencia_minima: "horometroFin",
+  horometro_diferencia_maxima: "horometroFin",
+  horas_reales: "horasReales",
+  equipo_no_valido: "equipoId",
+  motivo_no_valido: "motivoId",
+  motivo_otro: "motivoOtro",
+  tipo_no_valido: "tipoParada",
+  area_no_valida: "areaParada",
+  area_parada_otro: "areaParadaOtro",
+  area_demora_otro: "areaDemoraOtro",
+  responsable_no_valido: "responsableExterno",
+  supervisor_no_valido: "supervisorId",
+  supervisor_sin_firma: "supervisorId",
+  sin_sistema: "sistemas",
+  tareas: "tareas",
+  materiales: "materiales",
+  grasa_no_valida: "engrase",
+  analisis_obligatorio: "sintoma",
+  nota_obligatoria: "nota",
+};
+
 function errorIntervencion(e: DomainError): EstadoIntervencion {
+  const campo = e.code === "VALIDATION" ? CAMPO_ERROR[e.message] : undefined;
+  if (campo && MENSAJES[e.message]) {
+    return { errores: { [campo]: MENSAJES[e.message] } };
+  }
   const duplicado = e.code === "CONFLICT" && e.message.includes("duplicado");
   return {
     cruce: e.message === "cruce" || undefined,
@@ -79,8 +106,8 @@ function terminar(
 ): EstadoIntervencion {
   if (!r.ok) return { valores, ...errorIntervencion(r.error) };
   // Sin refresh() aquí: el modal se cerraría recién al volver a armar toda la página. Lo refresca el
-  // navegador al cerrar (useAccionModal con `refrescar`).
-  return { exito };
+  // navegador al cerrar (useAccionModal con `refrescar`). El aviso sale al cerrarse el modal.
+  return { exito, aviso: true };
 }
 
 async function fotosDe(
@@ -107,7 +134,7 @@ export async function cerrarAction(
   _previo: EstadoIntervencion,
   fd: FormData,
 ): Promise<EstadoIntervencion> {
-  const { objeto, valores } = leerF40(fd, ["intervencionId"]);
+  const { objeto, valores } = leerF40Modo(fd, "cerrar");
   const datos = cerrarSchema.safeParse(objeto);
   if (!datos.success) return { errores: primerError(datos.error), valores };
   const fotos = await fotosDe(fd);
@@ -118,20 +145,18 @@ export async function cerrarAction(
     fotos.bytes,
     await reposIntervenciones(),
   );
-  return terminar(r, valores, "Reporte guardado. Pasa al V°B° del supervisor.");
+  return terminar(
+    r,
+    valores,
+    "Intervención cerrada correctamente. Pasa al V°B° del supervisor.",
+  );
 }
 
 export async function registrarAction(
   _previo: EstadoIntervencion,
   fd: FormData,
 ): Promise<EstadoIntervencion> {
-  const { objeto, valores } = leerF40(fd, [
-    "equipoId",
-    "inicio",
-    "horometroInicio",
-    "responsableId",
-    "responsableExterno",
-  ]);
+  const { objeto, valores } = leerF40Modo(fd, "registrar");
   const datos = registrarSchema.safeParse(objeto);
   if (!datos.success) return { errores: primerError(datos.error), valores };
   const fotos = await fotosDe(fd);
@@ -145,7 +170,7 @@ export async function registrarAction(
   if (!r.ok) return { valores, ...errorIntervencion(r.error) };
   // No se abre el detalle: el modal se cierra, sale el aviso con el código y la lista se actualiza por detrás.
   return {
-    exito: `Intervención ${r.value.codigo} creada correctamente.`,
+    exito: `Intervención ${r.value.codigo} registrada correctamente.`,
     aviso: true,
   };
 }
@@ -154,7 +179,7 @@ export async function editarAction(
   _previo: EstadoIntervencion,
   fd: FormData,
 ): Promise<EstadoIntervencion> {
-  const { objeto, valores } = leerF40(fd, ["intervencionId", "version"]);
+  const { objeto, valores } = leerF40Modo(fd, "editar");
   const datos = editarSchema.safeParse(objeto);
   if (!datos.success) return { errores: primerError(datos.error), valores };
   const fotos = await fotosDe(fd);
@@ -168,7 +193,7 @@ export async function editarAction(
   return terminar(
     r,
     valores,
-    "Reporte corregido. Vuelve al V°B° del supervisor.",
+    "Intervención actualizada correctamente. Vuelve al V°B° del supervisor.",
   );
 }
 
@@ -176,29 +201,8 @@ export async function cerrarOtAction(
   _previo: EstadoIntervencion,
   fd: FormData,
 ): Promise<EstadoIntervencion> {
-  const { objeto, valores } = leerF40(fd, [
-    "backlogId",
-    "inicio",
-    "horometroInicio",
-    "responsableId",
-    "responsableExterno",
-    "sintoma",
-    "componente",
-    "modoFalla",
-    "causaOtra",
-    "accion",
-    "estadoFinal",
-    "proxHorometro",
-    "proxTipo",
-    "generarBacklogs",
-  ]);
-  const datos = cerrarOtSchema.safeParse({
-    ...objeto,
-    causas: textos(fd, "causas"),
-    pendientes: textos(fd, "pendiente")
-      .map((t) => t.trim())
-      .filter(Boolean),
-  });
+  const { objeto, valores } = leerF40Modo(fd, "ot");
+  const datos = cerrarOtSchema.safeParse(objeto);
   if (!datos.success) return { errores: primerError(datos.error), valores };
   const fotos = await fotosDe(fd);
   if (!fotos.ok) return { valores, error: fotos.error };
@@ -211,7 +215,11 @@ export async function cerrarOtAction(
   if (!r.ok) return { valores, ...errorIntervencion(r.error) };
   // Sin redirect() en el servidor: haría esperar hasta armar toda la página de detalle. El navegador
   // navega con `ir` (useAccionModal) y la página se muestra por partes.
-  return { exito: "Reporte guardado.", ir: `/intervenciones/${r.value.id}` };
+  return {
+    exito: "Reporte guardado correctamente. La OT quedó cerrada.",
+    aviso: true,
+    ir: `/intervenciones/${r.value.id}`,
+  };
 }
 
 export async function vbAction(
@@ -229,7 +237,9 @@ export async function vbAction(
   return terminar(
     r,
     valores,
-    datos.data.aprobar ? "V°B° dado." : "Reporte observado.",
+    datos.data.aprobar
+      ? "V°B° dado correctamente."
+      : "Reporte observado: vuelve al técnico para corregir.",
   );
 }
 
@@ -245,22 +255,12 @@ export async function eliminarAction(
     await reposIntervenciones(),
   );
   if (!r.ok) return errorIntervencion(r.error);
-  redirect("/intervenciones");
-}
-
-export async function backlogHallazgoAction(
-  _previo: EstadoIntervencion,
-  fd: FormData,
-): Promise<EstadoIntervencion> {
-  const valores = valoresDe(fd, ["intervencionId", "componente", "criticidad"]);
-  const datos = backlogHallazgoSchema.safeParse(valores);
-  if (!datos.success) return { errores: primerError(datos.error), valores };
-  const r = await backlogDesdeHallazgo(
-    await obtenerActor(),
-    datos.data,
-    await reposIntervenciones(),
-  );
-  return terminar(r, valores, "Backlog creado en la bandeja de trabajos.");
+  // Sin redirect(): el navegador vuelve a la lista y muestra el aviso.
+  return {
+    exito: "Intervención eliminada correctamente.",
+    aviso: true,
+    ir: "/intervenciones",
+  };
 }
 
 export type EstadoImportacion = {

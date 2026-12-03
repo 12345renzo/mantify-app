@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: "Inicio" };
 
 export default function InicioPage() {
   return (
-    <Suspense fallback={<Esqueleto alto="h-64" />}>
+    <Suspense fallback={<Esqueleto alto="h-64" cargando="Cargando inicio…" />}>
       <Contenido />
     </Suspense>
   );
@@ -53,7 +53,9 @@ async function Contenido() {
         descripcion={[rol, perfil.empresa].filter(Boolean).join(" · ")}
       />
 
-      <Suspense fallback={<Esqueleto alto="h-96" />}>
+      <Suspense
+        fallback={<Esqueleto alto="h-96" cargando="Cargando tu panel…" />}
+      >
         <Panel actor={actor} />
       </Suspense>
 

@@ -91,7 +91,8 @@ export interface LectorTrabajos {
   opciones(empresaId: string): Promise<OpcionesTrabajo>;
   // Personas activas a las que se puede asignar una OT.
   responsables(empresaId: string): Promise<{ id: string; nombre: string }[]>;
-  empresa(empresaId: string): Promise<{
+  // null: la del usuario según RLS (sin esperar a saber su id; así va a la vez que la sesión).
+  empresa(empresaId: string | null): Promise<{
     planificadorPuedeValidar: boolean;
     zonaHoraria: string;
   }>;

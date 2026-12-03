@@ -11,7 +11,7 @@ import { COLOR_ESTADO, formatoHorometro } from "@/modules/equipos/ui/formato";
 import { campo } from "@/shared/ui/estilos";
 import { Paginacion, paginar, ponerEnUrl } from "@/shared/ui/paginacion";
 
-type Vista = "activos" | "inactivos";
+type Vista = "todos" | "activos" | "inactivos";
 
 // Pestañas, búsqueda y páginas se aplican aquí sobre la flota ya cargada: sin ir al servidor.
 export function ListaEquipos({
@@ -28,7 +28,9 @@ export function ListaEquipos({
   const texto = q.trim().toLowerCase();
   const visibles = filas.filter(
     (e) =>
-      (e.estadoMovilizacion === "DESMOVILIZADO") === (vista === "inactivos") &&
+      (vista === "todos" ||
+        (e.estadoMovilizacion === "DESMOVILIZADO") ===
+          (vista === "inactivos")) &&
       (!texto ||
         [e.codigo, e.marca, e.modelo].some((c) =>
           c?.toLowerCase().includes(texto),
@@ -41,7 +43,7 @@ export function ListaEquipos({
     setQ(nuevoQ);
     setPagina(String(n));
     ponerEnUrl({
-      vista: v === "inactivos" ? "inactivos" : null,
+      vista: v === "activos" ? null : v,
       q: nuevoQ.trim(),
       pagina: n,
     });
@@ -67,6 +69,7 @@ export function ListaEquipos({
           aria-label="Vista"
           className="inline-flex rounded-lg border border-border p-1"
         >
+          {pestaña("todos", "Todos")}
           {pestaña("activos", "Flota activa")}
           {pestaña("inactivos", "Inactivos")}
         </nav>

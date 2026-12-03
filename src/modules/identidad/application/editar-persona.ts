@@ -36,5 +36,5 @@ export async function editarPersona(
       new DomainError("FORBIDDEN", `no puede editar a un ${cuenta.rol}`),
     );
   }
-  return repos.personas.actualizar(p.id, entrada.persona);
+  return repos.personas.actualizar(p.id, p.empresaId, entrada.persona);
 }

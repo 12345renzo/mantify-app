@@ -42,7 +42,8 @@ const nueva: PersonaEntrada = {
   apellidos: "Quispe",
   tipoDocumento: null,
   numeroDocumento: null,
-  cargo: null,
+  cargoId: "00000000-0000-4000-8000-000000000001",
+  cargoNuevo: null,
   telefono: null,
   tipoVinculo: null,
 };

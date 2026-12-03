@@ -5,7 +5,7 @@ import { crearXlsx } from "../../src/shared/exportar/xlsx";
 
 // Registro de intervenciones en la empresa de prueba: el técnico registra una intervención con el F-40 →
 // el PDF del día y el Excel del mes la traen → el planificador importa un Excel dos veces sin duplicar → pestañas.
-// El cruce y el backlog desde el hallazgo los prueba tests/integration/intervenciones.sql.
+// El cruce lo prueba tests/integration/intervenciones.sql.
 const PLAN = process.env.E2E_PLAN ?? "e2e.plan@prueba.pe";
 const TEC = process.env.E2E_TEC ?? "e2e.tec@prueba.pe";
 const EQUIPO = process.env.E2E_EQUIPO_PARADAS ?? "E2E-02";
@@ -70,7 +70,7 @@ async function motivo(page: Page, codigo: string, nombre: string) {
 
 // Registrar ya no abre el detalle: cierra el modal y avisa con el código; el detalle se abre desde la lista.
 async function abrirCreada(page: Page) {
-  const aviso = page.getByText(/^Intervención [A-Z]+-\d+ creada correctamente\.$/);
+  const aviso = page.getByText(/^Intervención [A-Z]+-\d+ registrada correctamente\.$/);
   await expect(aviso).toBeVisible({ timeout: 15_000 });
   const codigo = (await aviso.textContent())!.match(/[A-Z]+-\d+/)![0];
   await page.goto(`/intervenciones?modo=todas&q=${codigo}`);
@@ -106,8 +106,10 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   await elegir(dlg.getByLabel("8. Motivo de parada"), "MCI");
   await dlg.getByLabel("Motor E2E").check();
   await dlg.getByLabel("11. Lugar de intervención").fill("Campo E2E");
-  await dlg.getByLabel("12. Responsable de la parada").fill("Mantenimiento E2E");
-  await dlg.getByLabel("13. Responsable de la demora").fill("Logística E2E");
+  // 12 y 13 son listas; «Otros» pide cuál.
+  await dlg.getByLabel("12. Responsable de la parada").selectOption("MANTENIMIENTO");
+  await dlg.getByLabel("13. Responsable de la demora").selectOption("OTROS");
+  await dlg.getByLabel("Otro responsable de la demora").fill("Logística E2E");
   await dlg.getByLabel("14. Proyecto / frente de trabajo").fill("Frente E2E");
   await dlg.getByLabel("Tarea 1", { exact: true }).fill("Cambio de manguera hidráulica");
   await elegir(dlg.getByLabel("V°B° · Supervisor que valida"), "Sara Supervisora E2E");

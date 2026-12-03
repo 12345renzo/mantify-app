@@ -29,7 +29,9 @@ export function Campo({
       </label>
       {children}
       {error ? (
-        <p className="mt-1.5 text-sm text-bad">{error}</p>
+        <p data-error className="mt-1.5 text-sm text-bad" role="alert">
+          {error}
+        </p>
       ) : (
         ayuda && <p className="mt-1.5 text-xs text-muted">{ayuda}</p>
       )}

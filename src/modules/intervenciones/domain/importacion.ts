@@ -14,7 +14,6 @@ export type FilaIntervencion = {
   responsable: string;
   areaDemora: string | null;
   areaParada: string | null;
-  hallazgo: string | null;
 };
 export type ErrorFila = { fila: number; motivo: string };
 
@@ -29,8 +28,7 @@ type Campo =
   | "descripcion"
   | "responsable"
   | "areaDemora"
-  | "areaParada"
-  | "hallazgo";
+  | "areaParada";
 
 // Encabezado sin tildes, mayúsculas ni símbolos → campo.
 const ALIAS: Record<string, Campo> = {
@@ -59,7 +57,6 @@ const ALIAS: Record<string, Campo> = {
   responsable: "responsable",
   areademora: "areaDemora",
   areaparada: "areaParada",
-  hallazgo: "hallazgo",
   // Encabezados del Excel de Google Forms ("Respuestas de formulario").
   motivodeparada: "motivo",
   fechayhoradeparada: "inicio",
@@ -68,7 +65,10 @@ const ALIAS: Record<string, Campo> = {
   horometrodesalida: "horoFin",
   responsabledelademora: "areaDemora",
   responsabledelaparada: "areaParada",
-  observaciones: "hallazgo",
+  // Encabezados completos del formulario (y del Excel que exporta Mantify).
+  descripciondelatarea: "descripcion",
+  fechayhoradeparadadiamesanohoramin: "inicio",
+  fechayhoradesalidadiamesanohoramin: "fin",
 };
 
 // Motivos como los escribe el formulario → códigos del catálogo.
@@ -128,8 +128,11 @@ function texto(v: unknown): string {
 // En texto acepta 2026-11-19 08:30, 2026-11-19T08:30 o 19/11/2026 08:30.
 function fechaHora(v: unknown): FechaHora | null {
   if (v instanceof Date) {
-    const t = v.toISOString().slice(0, 16);
-    return Number.isNaN(v.getTime()) ? null : t;
+    if (Number.isNaN(v.getTime())) return null;
+    // Al minuto más cercano: la fecha de Excel es un decimal y 08:00 puede llegar como 07:59:59.999.
+    return new Date(Math.round(v.getTime() / 60_000) * 60_000)
+      .toISOString()
+      .slice(0, 16);
   }
   const t = texto(v);
   const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})$/.exec(t);
@@ -233,8 +236,6 @@ export function prepararImportacion(
       responsable: v("responsable").slice(0, 120),
       areaDemora: v("areaDemora") || null,
       areaParada: v("areaParada") || null,
-      // "Materiales: …" es una nota de materiales, no un hallazgo: no genera backlog.
-      hallazgo: v("hallazgo") && !/^materiales\s*:/i.test(v("hallazgo")) ? v("hallazgo") : null,
     });
   });
   return { ok: true, validas, errores };

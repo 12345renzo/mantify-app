@@ -36,7 +36,7 @@ export default function TrabajosPage({ searchParams }: PageProps<"/trabajos">) {
         <div className="flex flex-col gap-6">
           <Esqueleto alto="h-16" />
           <Esqueleto alto="h-12" />
-          <Esqueleto alto="h-72" />
+          <Esqueleto alto="h-72" cargando="Cargando backlogs y OT…" />
         </div>
       }
     >

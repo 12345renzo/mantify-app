@@ -1,15 +1,40 @@
 import "server-only";
 import { DomainError } from "@/shared/kernel/errors";
-import { err, ok } from "@/shared/kernel/result";
+import { err, ok, type Result } from "@/shared/kernel/result";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { SupabaseServidor } from "@/shared/supabase/server";
-import type { PersonasRepositorio } from "../application/repositorios";
+import type {
+  DatosPersona,
+  PersonasRepositorio,
+} from "../application/repositorios";
+
+// El cargo elegido, o el de «Otro…»: se crea en la empresa (o se reutiliza el del mismo nombre) antes de
+// guardar la persona.
+async function cargoDe(
+  db: SupabaseServidor,
+  empresaId: string,
+  d: DatosPersona,
+): Promise<Result<string>> {
+  if (!d.cargoNuevo) {
+    return d.cargoId
+      ? ok(d.cargoId)
+      : err(new DomainError("VALIDATION", "falta el cargo"));
+  }
+  const { data, error } = await db.rpc("cargo_asegurar", {
+    p_empresa: empresaId,
+    p_nombre: d.cargoNuevo,
+  });
+  if (error) return err(aDomainError(error));
+  return ok(data);
+}
 
 export function crearPersonasRepositorio(
   db: SupabaseServidor,
 ): PersonasRepositorio {
   return {
     async crear(empresaId, d, creadoPor) {
+      const cargo = await cargoDe(db, empresaId, d);
+      if (!cargo.ok) return cargo;
       const { data, error } = await db
         .from("personas")
         .insert({
@@ -18,7 +43,7 @@ export function crearPersonasRepositorio(
           apellidos: d.apellidos,
           tipo_documento: d.tipoDocumento,
           numero_documento: d.numeroDocumento,
-          cargo: d.cargo,
+          cargo_id: cargo.value,
           telefono: d.telefono,
           tipo_vinculo: d.tipoVinculo,
           creado_por: creadoPor,
@@ -56,7 +81,9 @@ export function crearPersonasRepositorio(
       });
     },
 
-    async actualizar(id, d) {
+    async actualizar(id, empresaId, d) {
+      const cargo = await cargoDe(db, empresaId, d);
+      if (!cargo.ok) return cargo;
       const { data, error } = await db
         .from("personas")
         .update({
@@ -64,7 +91,7 @@ export function crearPersonasRepositorio(
           apellidos: d.apellidos,
           tipo_documento: d.tipoDocumento,
           numero_documento: d.numeroDocumento,
-          cargo: d.cargo,
+          cargo_id: cargo.value,
           telefono: d.telefono,
           tipo_vinculo: d.tipoVinculo,
           actualizado_en: new Date().toISOString(),

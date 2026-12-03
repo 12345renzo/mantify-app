@@ -7,12 +7,13 @@ import {
 } from "@/modules/equipos/domain/equipo";
 import { useState } from "react";
 import { boton, campo, etiqueta } from "@/shared/ui/estilos";
+import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
 import {
-  PieFormulario,
-  sinReinicio,
-  useAccionModal,
-  useModal,
-} from "@/shared/ui/formulario-modal";
+  crearEquipoSchema,
+  editarEquipoSchema,
+  lecturaSchema,
+} from "@/modules/equipos/application/esquemas";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Campo } from "@/shared/ui/campo";
 import { Modal } from "@/shared/ui/modal";
@@ -141,6 +142,7 @@ export function ModalEquipo({
       <Modal
         abierto={m.abierto}
         onCerrar={m.cerrar}
+        confirmarSalida
         titulo={equipo ? `Editar ${equipo.codigo}` : "Nuevo equipo"}
         descripcion={
           equipo
@@ -171,10 +173,16 @@ function FormEquipo({
   ubicaciones: Opcion[];
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccionModal(
-    equipo ? editarEquipoAction : crearEquipoAction,
-    onCerrar,
-  );
+  const f = useFormulario({
+    accion: equipo ? editarEquipoAction : crearEquipoAction,
+    onListo: onCerrar,
+    validar: (fd) =>
+      erroresZod(
+        equipo ? editarEquipoSchema : crearEquipoSchema,
+        Object.fromEntries(fd),
+      ),
+  });
+  const { estado, pendiente } = f;
   const v = estado.valores ?? {
     codigo: equipo?.codigo ?? "",
     categoria: equipo?.categoria ?? "",
@@ -187,7 +195,7 @@ function FormEquipo({
     estadoMovilizacion: equipo?.estadoMovilizacion ?? "MOVILIZADO",
     horometroInicial: "0",
   };
-  const e = estado.errores ?? {};
+  const e = f.errores;
   const inv = (k: string) => (e[k] ? true : undefined);
   const texto = (id: string, label: string, max = 80) => (
     <Campo id={id} label={label} opcional error={e[id]}>
@@ -202,7 +210,7 @@ function FormEquipo({
     </Campo>
   );
   return (
-    <form onSubmit={sinReinicio(enviar)} noValidate>
+    <form {...f.form}>
       {equipo && (
         <>
           <input type="hidden" name="id" value={equipo.id} />
@@ -375,11 +383,16 @@ function FormLectura({
   correccion: boolean;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccionModal(lecturaAction, onCerrar);
+  const f = useFormulario({
+    accion: lecturaAction,
+    onListo: onCerrar,
+    validar: (fd) => erroresZod(lecturaSchema, Object.fromEntries(fd)),
+  });
+  const { estado, pendiente } = f;
   const v = estado.valores ?? { valor: "", fecha: hoy, motivo: "" };
-  const e = estado.errores ?? {};
+  const e = f.errores;
   return (
-    <form onSubmit={sinReinicio(enviar)} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="equipoId" value={equipoId} />
       <input type="hidden" name="esCorreccion" value={String(correccion)} />
       <div className="grid gap-5 p-6 sm:grid-cols-2">
@@ -487,12 +500,10 @@ function FormMovilizacion({
   desmovilizado: boolean;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccionModal(
-    movilizacionAction,
-    onCerrar,
-  );
+  const f = useFormulario({ accion: movilizacionAction, onListo: onCerrar });
+  const { estado, pendiente } = f;
   return (
-    <form action={enviar}>
+    <form {...f.form}>
       <input type="hidden" name="id" value={equipoId} />
       <input
         type="hidden"

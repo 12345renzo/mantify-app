@@ -1,3 +1,5 @@
+-- ⚠ HISTORIAL, NO VOLVER A EJECUTAR: estas versiones de _intervencion_firmar / intervencion_detalle usan
+-- intervencion_firmas.cargo (texto), que se eliminó el 2026-12-03. La versión vigente está en cargos.sql (paso 3).
 -- Fase 5: el detalle trae análisis, pendientes, OT que cierra y engrase. Ya aplicado.
 create or replace function public.intervencion_detalle(p_id uuid)
  returns jsonb language plpgsql stable security definer set search_path to '' as $f$

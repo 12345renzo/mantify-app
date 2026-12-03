@@ -1,5 +1,9 @@
-import type { FechaISO } from "@/shared/kernel/fechas";
-import type { ColumnaPdf, TablaPdf } from "@/shared/exportar/pdf";
+import {
+  nombreResponsable,
+  RESPONSABLES_DEMORA,
+  RESPONSABLES_PARADA,
+} from "../domain/responsables";
+import type { ColumnaPdf } from "@/shared/exportar/pdf";
 import type { Hoja } from "@/shared/exportar/xlsx";
 import { rankingFallas } from "../domain/ranking-fallas";
 import type { Intervencion } from "./repositorios";
@@ -7,7 +11,7 @@ import type { Intervencion } from "./repositorios";
 const nf = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 });
 const hora = (t: string | null) => (t ? t.replace("T", " ") : "");
 
-// Una sola definición de las filas: la tabla en pantalla, el PDF y el Excel muestran exactamente lo mismo.
+// Columnas de la tabla del día en pantalla (el PDF del día tiene su propio formato: pdf-diario.ts).
 export const COLUMNAS_DIARIO: ColumnaPdf[] = [
   { titulo: "Código", ancho: 58 },
   { titulo: "Equipo", ancho: 58 },
@@ -23,6 +27,11 @@ export const COLUMNAS_DIARIO: ColumnaPdf[] = [
   { titulo: "Estado", ancho: 48 },
 ];
 
+const parada = (p: Intervencion) =>
+  nombreResponsable(RESPONSABLES_PARADA, p.areaParada, p.areaParadaOtro);
+const demora = (p: Intervencion) =>
+  nombreResponsable(RESPONSABLES_DEMORA, p.areaDemora, p.areaDemoraOtro);
+
 export function filaDiario(p: Intervencion): string[] {
   return [
     p.codigo,
@@ -35,25 +44,13 @@ export function filaDiario(p: Intervencion): string[] {
     `${nf.format(p.horometroInicio)} / ${p.horometroFin === null ? "—" : nf.format(p.horometroFin)}`,
     p.responsable,
     p.descripcion ?? "",
-    p.areaParada ?? "",
+    parada(p) ?? "",
     p.estado === "ABIERTA" ? "Abierta" : "Cerrada",
   ];
 }
 
-export function pdfDiario(
-  empresa: string,
-  fecha: FechaISO,
-  intervenciones: Intervencion[],
-): TablaPdf {
-  return {
-    titulo: `Reporte diario de intervenciones · ${fecha.split("-").reverse().join("/")}`,
-    subtitulo: `${empresa} · ${intervenciones.length} ${intervenciones.length === 1 ? "intervención" : "intervenciones"}`,
-    columnas: COLUMNAS_DIARIO,
-    filas: intervenciones.map(filaDiario),
-  };
-}
-
-// Mensual: resumen por equipo (ranking incluido) y el detalle de cada parada.
+// Mensual: la hoja con el formato del formulario de Google (se abre primero), el resumen por equipo
+// (ranking incluido) y el detalle de cada parada.
 export function hojasMensual(mes: string, intervenciones: Intervencion[]): Hoja[] {
   const [anio, m] = mes.split("-");
   const ultimo = new Date(Date.UTC(Number(anio), Number(m), 0)).getUTCDate();
@@ -86,6 +83,7 @@ export function hojasMensual(mes: string, intervenciones: Intervencion[]): Hoja[
         a.equipo.localeCompare(b.equipo),
     );
   return [
+    hojaFormulario(intervenciones),
     {
       nombre: "Resumen",
       filas: [
@@ -123,9 +121,8 @@ export function hojasMensual(mes: string, intervenciones: Intervencion[]): Hoja[
           "Horómetro salida",
           "Responsable",
           "Tarea",
-          "Hallazgo",
-          "Área demora",
-          "Área parada",
+          "Responsable de la demora",
+          "Responsable de la parada",
           "Estado",
           "Backlog",
         ],
@@ -142,15 +139,13 @@ export function hojasMensual(mes: string, intervenciones: Intervencion[]): Hoja[
           p.horometroFin,
           p.responsable,
           p.descripcion,
-          p.hallazgo,
-          p.areaDemora,
-          p.areaParada,
+          demora(p),
+          parada(p),
           p.estado === "ABIERTA" ? "Abierta" : "Cerrada",
           p.backlog?.codigo ?? null,
         ]),
       ],
     },
-    hojaFormulario(intervenciones),
   ];
 }
 
@@ -160,36 +155,42 @@ const TIPO: Record<string, string> = {
   OTROS: "OTROS",
 };
 
-// Mismas columnas que la hoja de Google Forms original; las paradas abiertas no entran hasta cerrarse.
+// Fecha y hora de Lima ("2026-11-19T08:00") como fecha de Excel.
+const fechaExcel = (t: string | null) => (t ? new Date(`${t}Z`) : null);
+
+// Como el Excel del formulario de Google (cortes/pdf/reporteExcel.pdf): mismos encabezados, fechas reales,
+// filas grises alternadas. Las paradas abiertas no entran hasta cerrarse. El importador lo vuelve a leer.
 function hojaFormulario(intervenciones: Intervencion[]): Hoja {
   return {
     nombre: "Respuestas de formulario 1",
+    anchos: [19, 18, 11, 16, 12, 22, 45, 26, 22, 12, 12, 19, 19, 12, 18, 18, 30, 30, 20],
     filas: [
       [
         "Marca temporal",
-        "Flota",
-        "Código",
-        "Tipo de parada",
-        "Motivo de parada",
-        "Sistema",
-        "Descripción",
-        "Responsable",
-        "Frente",
-        "Horómetro de parada",
-        "Horómetro de salida",
-        "Fecha y hora de parada",
-        "Fecha y hora de salida",
-        "Tiempo real",
-        "Responsable de la demora",
-        "Responsable de la parada",
-        "Lugar",
-        "Observaciones",
-        "Foto",
+        "FLOTA",
+        "CÓDIGO",
+        "TIPO DE PARADA",
+        "MOTIVO DE PARADA",
+        "SISTEMA / COMPONENTE",
+        "DESCRIPCIÓN DE LA TAREA",
+        "RESPONSABLE",
+        "FRENTE DE TRABAJO",
+        "HORÓMETRO DE PARADA",
+        "HORÓMETRO DE SALIDA",
+        "FECHA Y HORA DE PARADA (día/mes/año Hora: min)",
+        "FECHA Y HORA DE SALIDA (día/mes/año Hora: min)",
+        "TIEMPO REAL DE LA INTERVENCIÓN (H)",
+        "RESPONSABLE DE LA DEMORA",
+        "RESPONSABLE DE LA PARADA",
+        "LUGAR DE INTERVENCIÓN",
+        "OBSERVACIONES",
+        "EVIDENCIA FOTOGRÁFICA",
       ],
       ...intervenciones
         .filter((p) => p.estado === "CERRADA")
+        .sort((a, b) => a.creadoEn.localeCompare(b.creadoEn))
         .map((p) => [
-          hora(p.creadoEn),
+          fechaExcel(p.creadoEn),
           p.flota,
           p.equipo,
           TIPO[p.tipoParada],
@@ -200,11 +201,11 @@ function hojaFormulario(intervenciones: Intervencion[]): Hoja {
           p.frente,
           p.horometroInicio,
           p.horometroFin,
-          hora(p.inicio),
-          hora(p.fin),
+          fechaExcel(p.inicio),
+          fechaExcel(p.fin),
           p.horasReales ?? p.duracionHoras,
-          p.areaDemora,
-          p.areaParada,
+          demora(p),
+          parada(p),
           p.lugar,
           p.observaciones,
           p.nFotos ? `(${p.nFotos} foto(s) en la app)` : null,

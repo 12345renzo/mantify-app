@@ -7,7 +7,9 @@ export type DatosPersona = {
   apellidos: string;
   tipoDocumento: "DNI" | "CE" | "PASAPORTE" | null;
   numeroDocumento: string | null;
-  cargo: string | null;
+  // Uno de los dos: el cargo elegido, o el nombre de uno nuevo que la base crea en la empresa.
+  cargoId: string | null;
+  cargoNuevo: string | null;
   telefono: string | null;
   tipoVinculo: "PROPIO" | "CONTRATISTA" | null;
 };
@@ -36,7 +38,12 @@ export interface PersonasRepositorio {
     creadoPor: string,
   ): Promise<Result<{ id: string }>>;
   obtener(id: string): Promise<Result<PersonaInfo>>;
-  actualizar(id: string, datos: DatosPersona): Promise<Result<void>>;
+  // empresaId: para crear en ella el cargo de «Otro…».
+  actualizar(
+    id: string,
+    empresaId: string,
+    datos: DatosPersona,
+  ): Promise<Result<void>>;
   // Deja la persona en BAJA, vence las sesiones de su cuenta y la libera (una transacción en la base).
   darDeBaja(id: string): Promise<Result<void>>;
   // Vuelve a ACTIVA. No devuelve la cuenta: sigue libre hasta que se la asignen.

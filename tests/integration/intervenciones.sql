@@ -1,4 +1,5 @@
 -- Pruebas de integración del corte 7 (paradas, reportes e importación), para pegar en el SQL editor de Supabase.
+-- OJO (mejora 3, 2026-12-02): el hallazgo, su backlog y areas_responsables ya no existen; las partes 4, 8 y 11 quedaron obsoletas.
 -- Todo corre en un bloque que termina con RAISE EXCEPTION: nada queda guardado.
 -- Cada punto debe decir "ok" o mostrar lo esperado entre paréntesis.
 do $$

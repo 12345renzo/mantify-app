@@ -5,12 +5,14 @@ import {
   textoOpcional,
   texto,
 } from "@/modules/trabajos/application/esquemas";
-import {
-  CRITICIDADES,
-  type Criticidad,
-} from "@/modules/trabajos/domain/backlog-estado";
 import { esFechaISO } from "@/shared/kernel/fechas";
 import { esFechaHora } from "../domain/duracion";
+import {
+  RESPONSABLES_DEMORA,
+  RESPONSABLES_PARADA,
+  type ResponsableDemora,
+  type ResponsableParada,
+} from "../domain/responsables";
 
 const fechaHora = z.string().refine(esFechaHora, "Fecha y hora no válidas.");
 
@@ -106,8 +108,16 @@ const f40 = {
   // 11-14: texto libre (ya no catálogo).
   lugar: texto(120, "Escribe el lugar de intervención."),
   frente: texto(120, "Escribe el proyecto o frente de trabajo."),
-  areaParada: texto(120, "Escribe el responsable de la parada."),
-  areaDemora: texto(120, "Escribe el responsable de la demora."),
+  areaParada: z.enum(
+    Object.keys(RESPONSABLES_PARADA) as [ResponsableParada, ...ResponsableParada[]],
+    "Elige el responsable de la parada.",
+  ),
+  areaParadaOtro: textoOpcional(80),
+  areaDemora: z.enum(
+    Object.keys(RESPONSABLES_DEMORA) as [ResponsableDemora, ...ResponsableDemora[]],
+    "Elige el responsable de la demora.",
+  ),
+  areaDemoraOtro: textoOpcional(80),
   supervisorId: z.uuid("Elige al supervisor que validará el reporte (V°B°)."),
   sistemas: z.array(z.uuid()).max(30),
   sistemaOtro: textoOpcional(120),
@@ -131,7 +141,6 @@ const f40 = {
       `El formato admite hasta ${MAX_MATERIALES} materiales: agrupa algunos.`,
     ),
   observaciones: textoOpcional(3000, true),
-  hallazgo: textoOpcional(1000, true),
   // Solo con motivo ENGRASE: queda también en el control diario de engrase.
   engrase: z
     .object({
@@ -157,9 +166,35 @@ const reglaSistemas = {
   error: { path: ["sistemas"], message: "Marca al menos un sistema intervenido." },
 };
 
+// «Otros» en 12 o 13 exige escribir cuál (3 a 80 caracteres).
+type ConOtros = {
+  areaParada: string;
+  areaParadaOtro: string | null;
+  areaDemora: string;
+  areaDemoraOtro: string | null;
+};
+const otroValido = (codigo: string, texto: string | null) =>
+  codigo !== "OTROS" || (texto?.length ?? 0) >= 3;
+const reglaParadaOtro = {
+  check: (d: ConOtros) => otroValido(d.areaParada, d.areaParadaOtro),
+  error: {
+    path: ["areaParadaOtro"],
+    message: "Escribe cuál es el otro responsable de la parada (mínimo 3 caracteres).",
+  },
+};
+const reglaDemoraOtro = {
+  check: (d: ConOtros) => otroValido(d.areaDemora, d.areaDemoraOtro),
+  error: {
+    path: ["areaDemoraOtro"],
+    message: "Escribe cuál es el otro responsable de la demora (mínimo 3 caracteres).",
+  },
+};
+
 export const cerrarSchema = z
   .object({ intervencionId: z.uuid(), ...f40 })
-  .refine(reglaSistemas.check, reglaSistemas.error);
+  .refine(reglaSistemas.check, reglaSistemas.error)
+  .refine(reglaParadaOtro.check, reglaParadaOtro.error)
+  .refine(reglaDemoraOtro.check, reglaDemoraOtro.error);
 export type CerrarEntrada = z.output<typeof cerrarSchema>;
 export type DatosF40 = Omit<
   CerrarEntrada,
@@ -176,6 +211,8 @@ export const registrarSchema = z
     ...f40,
   })
   .refine(reglaSistemas.check, reglaSistemas.error)
+  .refine(reglaParadaOtro.check, reglaParadaOtro.error)
+  .refine(reglaDemoraOtro.check, reglaDemoraOtro.error)
   .refine(reglaResponsable.check, reglaResponsable.error);
 export type RegistrarEntrada = z.output<typeof registrarSchema>;
 
@@ -186,7 +223,9 @@ export const editarSchema = z
     quitarFotos: z.array(z.uuid()).max(6),
     ...f40,
   })
-  .refine(reglaSistemas.check, reglaSistemas.error);
+  .refine(reglaSistemas.check, reglaSistemas.error)
+  .refine(reglaParadaOtro.check, reglaParadaOtro.error)
+  .refine(reglaDemoraOtro.check, reglaDemoraOtro.error);
 export type EditarEntrada = z.output<typeof editarSchema>;
 
 // «Previsualizar PDF» (en el navegador, sin guardar): los mismos campos del F-40 que Guardar.
@@ -203,7 +242,9 @@ export const vistaPreviaSchema = z
     quitarFotos: z.array(z.uuid()).max(6),
     ...f40,
   })
-  .refine(reglaSistemas.check, reglaSistemas.error);
+  .refine(reglaSistemas.check, reglaSistemas.error)
+  .refine(reglaParadaOtro.check, reglaParadaOtro.error)
+  .refine(reglaDemoraOtro.check, reglaDemoraOtro.error);
 export type VistaPreviaEntrada = z.output<typeof vistaPreviaSchema>;
 
 export const CAUSAS_RAIZ = [
@@ -245,6 +286,8 @@ export const cerrarOtSchema = z
       .transform((v) => v === "on" || v === "true"),
   })
   .refine(reglaSistemas.check, reglaSistemas.error)
+  .refine(reglaParadaOtro.check, reglaParadaOtro.error)
+  .refine(reglaDemoraOtro.check, reglaDemoraOtro.error)
   .refine(reglaResponsable.check, reglaResponsable.error);
 export type CerrarOtEntrada = z.output<typeof cerrarOtSchema>;
 
@@ -261,16 +304,6 @@ export const vbSchema = z
     message: "Escribe qué debe corregir (mínimo 5 caracteres).",
   });
 export type VbEntrada = z.output<typeof vbSchema>;
-
-export const backlogHallazgoSchema = z.object({
-  intervencionId: z.uuid(),
-  componente: texto(120, "Escribe el componente."),
-  criticidad: z.enum(
-    Object.keys(CRITICIDADES) as [Criticidad, ...Criticidad[]],
-    "Elige la criticidad.",
-  ),
-});
-export type BacklogHallazgoEntrada = z.output<typeof backlogHallazgoSchema>;
 
 // Filtros de la URL: lo inválido se ignora (la página usa el valor por defecto).
 export const fechaUrl = z.string().refine(esFechaISO);

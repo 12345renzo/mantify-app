@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   IconoCalendario,
+  IconoCargo,
   IconoCatalogo,
   IconoEmpresa,
   IconoEquipo,
@@ -150,6 +151,15 @@ export const NAVEGACION: GrupoNav[] = [
         icono: IconoPersonas,
         color: "var(--mod-personas)",
         href: "/personal",
+        roles: ["PLANIFICADOR", "GERENTE"],
+      },
+      {
+        etiqueta: "Cargos",
+        descripcion: "Cargos del personal.",
+        icono: IconoCargo,
+        color: "var(--mod-personas)",
+        href: "/cargos",
+        // El gerente solo consulta; editar es del planificador.
         roles: ["PLANIFICADOR", "GERENTE"],
       },
       {

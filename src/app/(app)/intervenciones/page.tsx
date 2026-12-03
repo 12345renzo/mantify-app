@@ -26,6 +26,7 @@ import { formatoFecha } from "@/shared/ui/formato";
 import { IconoIntervencion } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../encabezado";
 import { ModalF40, ModalVb } from "./formulario-f40";
+import { ModalExcel } from "./modal-excel";
 import { ModalImportar } from "./modales-intervencion";
 
 export const metadata: Metadata = { title: "Registro de intervenciones" };
@@ -36,7 +37,7 @@ export default function IntervencionesPage({ searchParams }: PageProps<"/interve
       fallback={
         <div className="flex flex-col gap-6">
           <Esqueleto alto="h-16" />
-          <Esqueleto alto="h-72" />
+          <Esqueleto alto="h-72" cargando="Cargando intervenciones…" />
         </div>
       }
     >
@@ -332,9 +333,7 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
             <a href={`/api/intervenciones/diario?fecha=${fecha}`} className={boton.secundario} download>
               PDF día
             </a>
-            <a href={`/api/intervenciones/mensual?mes=${mesResumen}`} className={boton.secundario} download>
-              Excel
-            </a>
+            <ModalExcel hoy={hoy} />
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5" aria-label="Motivo">

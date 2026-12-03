@@ -134,26 +134,68 @@ export function imagenPdf(bytes: Uint8Array): ImagenPdf | null {
 
 export const A4 = { ancho: 595, alto: 842 };
 
-// Ancho aproximado de un texto en Helvetica (promedio ≈ 0,52 em; negrita un poco más).
-export const anchoTexto = (t: string, tam: number, negrita = false) =>
-  t.length * tam * (negrita ? 0.56 : 0.52);
+export type Rgb = readonly [number, number, number];
+const rgb = (c: Rgb) => c.map((v) => v.toFixed(3)).join(" ");
 
-// Corta un texto en líneas que entran en el ancho dado.
-export function envolver(t: string, ancho: number, tam: number): string[] {
-  const max = Math.max(1, Math.floor(ancho / (tam * 0.52)));
+// Anchos reales de Helvetica y Helvetica-Bold (AFM, milésimas de em) para los caracteres 32–126. Con el
+// promedio de antes, las MAYÚSCULAS y la negrita se salían de sus celdas.
+const ANCHOS = {
+  normal: [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778,
+    722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278,
+    278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+  ],
+  negrita: [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778,
+    722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333,
+    278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
+    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+  ],
+};
+
+function anchoLetra(ch: string, negrita: boolean): number {
+  if (ch === "°") return 400;
+  // Las vocales con tilde y la ñ miden lo mismo que su letra base.
+  const base = ch.normalize("NFD")[0] ?? ch;
+  const c = base.charCodeAt(0);
+  const tabla = negrita ? ANCHOS.negrita : ANCHOS.normal;
+  return c >= 32 && c <= 126 ? tabla[c - 32] : 556;
+}
+
+// Ancho de un texto en Helvetica (o Helvetica-Bold) al tamaño dado, en puntos.
+export function anchoTexto(t: string, tam: number, negrita = false): number {
+  let total = 0;
+  for (const ch of t) total += anchoLetra(ch, negrita);
+  return (total * tam) / 1000;
+}
+
+// Corta un texto en líneas que entran en el ancho dado (por palabras; una palabra más larga se parte).
+export function envolver(
+  t: string,
+  ancho: number,
+  tam: number,
+  negrita = false,
+): string[] {
+  const entra = (x: string) => anchoTexto(x, tam, negrita) <= ancho;
   const lineas: string[] = [];
   for (const parrafo of t.split(/\r?\n/)) {
     let actual = "";
     for (const palabra of parrafo.split(/\s+/).filter(Boolean)) {
-      if (!actual) actual = palabra;
-      else if (actual.length + 1 + palabra.length <= max) actual += ` ${palabra}`;
-      else {
-        lineas.push(actual);
-        actual = palabra;
+      const junto = actual ? `${actual} ${palabra}` : palabra;
+      if (entra(junto)) {
+        actual = junto;
+        continue;
       }
-      while (actual.length > max) {
-        lineas.push(actual.slice(0, max));
-        actual = actual.slice(max);
+      if (actual) lineas.push(actual);
+      actual = palabra;
+      while (!entra(actual) && actual.length > 1) {
+        let n = actual.length - 1;
+        while (n > 1 && !entra(actual.slice(0, n))) n--;
+        lineas.push(actual.slice(0, n));
+        actual = actual.slice(n);
       }
     }
     lineas.push(actual);
@@ -176,10 +218,28 @@ export class DocumentoPdf {
     return this.imagenes.length - 1;
   }
 
-  texto(pag: number, x: number, y: number, t: string, tam = 8, negrita = false) {
+  texto(
+    pag: number,
+    x: number,
+    y: number,
+    t: string,
+    tam = 8,
+    negrita = false,
+    color?: Rgb,
+  ) {
+    const op = `BT /${negrita ? "F2" : "F1"} ${tam} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td ${textoPdf(t)} Tj ET`;
+    this.paginas[pag].push(color ? `q ${rgb(color)} rg ${op} Q` : op);
+  }
+
+  // Rectángulo relleno (sin borde): fondos de cabeceras y etiquetas.
+  relleno(pag: number, x: number, y: number, ancho: number, alto: number, color: Rgb) {
     this.paginas[pag].push(
-      `BT /${negrita ? "F2" : "F1"} ${tam} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td ${textoPdf(t)} Tj ET`,
+      `q ${rgb(color)} rg ${x.toFixed(1)} ${y.toFixed(1)} ${ancho.toFixed(1)} ${alto.toFixed(1)} re f Q`,
     );
+  }
+
+  get totalPaginas() {
+    return this.paginas.length;
   }
 
   linea(pag: number, x1: number, y1: number, x2: number, y2: number, gris = 0.6, grosor = 0.5) {

@@ -98,7 +98,7 @@ begin
     v_res := v_res || '6b FALLA gerente insertó; ';
   exception when insufficient_privilege then v_res := v_res || '6b ok gerente no inserta; ';
   end;
-  update public.personas set cargo = 'hack' where empresa_id = a;
+  update public.personas set telefono = '999999' where empresa_id = a;
   get diagnostics v_n = row_count;
   v_res := v_res || format('6c gerente actualizó %s filas (esperado 0); ', v_n);
   begin

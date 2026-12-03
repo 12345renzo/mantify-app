@@ -13,6 +13,7 @@ import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { BotonPersona } from "@/modules/identidad/ui/boton-persona";
 import { boton, tarjeta } from "@/shared/ui/estilos";
 import { Paginacion, paginar, type ParamsUrl } from "@/shared/ui/paginacion";
+import { FiltroEstado } from "@/shared/ui/filtro-estado";
 import { formatoFechaHora } from "@/shared/ui/formato";
 import { IconoPersonas } from "@/shared/ui/iconos";
 import { AccionesCuenta } from "@/modules/identidad/ui/acciones-cuenta";
@@ -37,7 +38,7 @@ export default function PersonalPage({ searchParams }: PageProps<"/personal">) {
         <div className="flex flex-col gap-6">
           <Esqueleto alto="h-16" />
           <Esqueleto alto="h-24" />
-          <Esqueleto alto="h-64" />
+          <Esqueleto alto="h-64" cargando="Cargando personal y cuentas…" />
         </div>
       }
     >
@@ -62,9 +63,51 @@ async function Contenido({
   const r = await verPersonal(actor, null, lector);
   if (!r.ok) throw r.error;
   if (!r.value) throw new Error("Empresa no encontrada");
-  const { empresa, cupo, personas, cuentas } = r.value;
-  const pagCuentas = paginar(cuentas, params.cuentas);
-  const pagPersonas = paginar(personas, params.personal);
+  const { empresa, cupo, personas, cuentas, cargos } = r.value;
+  // Filtros por estado (?ec= cuentas, ?ep= personal): se aplican sobre lo ya cargado, sin otra consulta.
+  const uno = (v: string | string[] | undefined) =>
+    Array.isArray(v) ? v[0] : v;
+  const ec = uno(params.ec);
+  const ep = uno(params.ep);
+  const estadoCuentas = ec === "activas" || ec === "inactivas" ? ec : null;
+  const estadoPersonas = ep === "activas" || ep === "baja" ? ep : null;
+  const cuentasVistas = estadoCuentas
+    ? cuentas.filter((c) => c.activa === (estadoCuentas === "activas"))
+    : cuentas;
+  const personasVistas = estadoPersonas
+    ? personas.filter((p) => p.activa === (estadoPersonas === "activas"))
+    : personas;
+  // Cambiar el filtro vuelve a la página 1 de esa tabla; la otra conserva su filtro y página.
+  const urlCon = (clave: string, valor: string | null, pagina: string) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      const x = uno(v);
+      if (x !== undefined && k !== clave && k !== pagina) qs.set(k, x);
+    }
+    if (valor) qs.set(clave, valor);
+    return `?${qs.toString()}`;
+  };
+  const opciones = (
+    clave: string,
+    pagina: string,
+    actual: string | null,
+    lista: { activa: boolean }[],
+    textos: [string, string, string],
+    valores: [string, string],
+  ) => [
+    {
+      texto: textos[0],
+      href: urlCon(clave, null, pagina),
+      activo: actual === null,
+    },
+    ...valores.map((v, i) => ({
+      texto: textos[i + 1],
+      href: urlCon(clave, v, pagina),
+      activo: actual === v,
+    })),
+  ];
+  const pagCuentas = paginar(cuentasVistas, params.cuentas);
+  const pagPersonas = paginar(personasVistas, params.personal);
 
   const gestiona = puede(actor.rol, "crear", "cuentas");
   const rolesGestionables: readonly string[] = rolesQuePuedeGestionar(
@@ -90,7 +133,7 @@ async function Contenido({
         acciones={
           gestiona && (
             <>
-              <ModalPersona />
+              <ModalPersona cargos={cargos} />
               {conCupo ? (
                 <ModalCuenta
                   textoDisparador="Nueva cuenta"
@@ -105,6 +148,7 @@ async function Contenido({
                     })),
                   }}
                   personasLibres={personasLibres}
+                  cargos={cargos}
                   textoBoton="Crear cuenta"
                 />
               ) : (
@@ -215,9 +259,24 @@ async function Contenido({
             {cuentas.length}
           </span>
         </div>
-        {cuentas.length === 0 ? (
+        <div className="border-b border-border px-5 py-4 sm:px-6">
+          <FiltroEstado
+            etiqueta="Estado de las cuentas"
+            opciones={opciones(
+              "ec",
+              "cuentas",
+              estadoCuentas,
+              cuentas,
+              ["Todas", "Activas", "Inactivas"],
+              ["activas", "inactivas"],
+            )}
+          />
+        </div>
+        {cuentasVistas.length === 0 ? (
           <p className="px-5 py-12 text-center text-sm text-muted">
-            Todavía no hay cuentas.
+            {cuentas.length === 0
+              ? "Todavía no hay cuentas."
+              : "No hay cuentas con ese estado."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -304,6 +363,7 @@ async function Contenido({
                               cuenta={c}
                               etiquetaRol={etiquetaRol(c.rol)}
                               personasLibres={personasLibres}
+                              cargos={cargos}
                               conCupo={conCupo}
                               acciones={{
                                 asignar: asignarPersonaAction,
@@ -342,9 +402,24 @@ async function Contenido({
             {personas.length}
           </span>
         </div>
-        {personas.length === 0 ? (
+        <div className="border-b border-border px-5 py-4 sm:px-6">
+          <FiltroEstado
+            etiqueta="Estado del personal"
+            opciones={opciones(
+              "ep",
+              "personal",
+              estadoPersonas,
+              personas,
+              ["Todas", "Activas", "De baja"],
+              ["activas", "baja"],
+            )}
+          />
+        </div>
+        {personasVistas.length === 0 ? (
           <p className="px-5 py-12 text-center text-sm text-muted">
-            Todavía no hay personas registradas.
+            {personas.length === 0
+              ? "Todavía no hay personas registradas."
+              : "No hay personas con ese estado."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -420,12 +495,13 @@ async function Contenido({
                           <div className="flex items-center justify-end gap-4">
                             <ModalEditarPersona
                               personaId={p.id}
+                              cargos={cargos}
                               valores={{
                                 nombres: p.nombres,
                                 apellidos: p.apellidos,
                                 tipoDocumento: p.tipoDocumento ?? "",
                                 numeroDocumento: p.numeroDocumento ?? "",
-                                cargo: p.cargo ?? "",
+                                cargoId: p.cargoId ?? "",
                                 telefono: p.telefono ?? "",
                                 tipoVinculo: p.tipoVinculo ?? "",
                               }}

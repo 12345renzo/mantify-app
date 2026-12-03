@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { crearEmpresaSchema, editarEmpresaSchema } from "@/modules/plataforma/application/esquemas";
 import type { Actor } from "@/shared/kernel/actor";
 import { darDeBajaEmpresa } from "@/modules/plataforma/application/dar-de-baja-empresa";
 import { cambiarPrecioPlan } from "@/modules/plataforma/application/cambiar-precio-plan";
@@ -60,9 +62,9 @@ function fakes(empresa: Partial<EmpresaParaMembresia> = {}) {
 
 const entradaEmpresa = {
   nombre: "Minera Andina",
-  razonSocial: null,
+  razonSocial: "Minera Andina S.A.C.",
   ruc: "20123456789",
-  correoContacto: null,
+  correoContacto: "admin@andina.pe",
   planId: PLAN,
   diasGracia: 3,
 };
@@ -189,5 +191,28 @@ describe("renovarEmpresa", () => {
       AHORA,
     );
     expect(!r.ok && r.error.code).toBe("NOT_FOUND");
+  });
+});
+
+describe("formulario de empresa: razón social y correo obligatorios", () => {
+  const base = {
+    nombre: "Minera Andina",
+    razonSocial: "Minera Andina S.A.C.",
+    ruc: "20123456789",
+    correoContacto: "admin@andina.pe",
+    planId: PLAN,
+    diasGracia: "3",
+  };
+  const errores = (v: Record<string, string>) =>
+    z.flattenError(crearEmpresaSchema.safeParse(v).error!).fieldErrors;
+  it("vacíos dan su mensaje, al crear y al editar", () => {
+    expect(errores({ ...base, razonSocial: " " }).razonSocial).toEqual(["Escribe la razón social."]);
+    expect(errores({ ...base, correoContacto: "" }).correoContacto).toEqual(["Escribe el correo de contacto."]);
+    expect(errores({ ...base, correoContacto: "no-es-correo" }).correoContacto).toEqual(["Correo no válido."]);
+    const editar = editarEmpresaSchema.safeParse({ ...base, empresaId: crypto.randomUUID(), razonSocial: "" });
+    expect(editar.success).toBe(false);
+  });
+  it("con todo lleno pasa", () => {
+    expect(crearEmpresaSchema.safeParse(base).success).toBe(true);
   });
 });

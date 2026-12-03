@@ -18,6 +18,8 @@ export type EmpresaResumen = {
   ruc: string;
   razonSocial: string | null;
   correoContacto: string | null;
+  // Ya subió logo (sale en el PDF F-40). La imagen se pide aparte, solo donde se muestra.
+  tieneLogo: boolean;
   planId: string;
   estado: EstadoMembresia;
   fechaInicio: FechaISO | null;

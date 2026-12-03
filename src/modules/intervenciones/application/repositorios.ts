@@ -7,6 +7,11 @@ import type { FechaISO } from "@/shared/kernel/fechas";
 import type { Result } from "@/shared/kernel/result";
 import type { FechaHora } from "../domain/duracion";
 import type { FilaIntervencion } from "../domain/importacion";
+import type {
+  ResponsableDemora,
+  ResponsableParada,
+} from "../domain/responsables";
+import type { Medidor } from "../domain/revision-intervencion";
 import type { IntervencionRanking } from "../domain/ranking-fallas";
 import type {
   CerrarOtEntrada,
@@ -15,6 +20,7 @@ import type {
   RegistrarEntrada,
   TipoParada,
 } from "./esquemas";
+import type { CatalogosF40 } from "./pdf-f40";
 
 export type EstadoIntervencion = "ABIERTA" | "CERRADA";
 
@@ -35,9 +41,11 @@ export type Intervencion = {
   responsableId: string | null;
   responsable: string;
   descripcion: string | null;
-  hallazgo: string | null;
-  areaDemora: string | null;
-  areaParada: string | null;
+  // 12 y 13 del F-40: código de la lista fija; con «OTROS», el texto va en *Otro.
+  areaParada: ResponsableParada | null;
+  areaParadaOtro: string | null;
+  areaDemora: ResponsableDemora | null;
+  areaDemoraOtro: string | null;
   estado: EstadoIntervencion;
   cruceConfirmado: boolean;
   backlog: { id: string; codigo: string } | null;
@@ -86,8 +94,6 @@ export type IntervencionDetalle = Intervencion & {
   motivoId: string;
   lugarId: string | null;
   frenteId: string | null;
-  areaParadaId: string | null;
-  areaDemoraId: string | null;
   sistemas: { sistemaId: string | null; nombre: string }[];
   tareas: { descripcion: string; tecnico: string | null; hh: number | null }[];
   materiales: {
@@ -138,6 +144,8 @@ export type OpcionesIntervencion = {
     categoria: string;
     movilizado: boolean;
     horometro: number;
+    // La regla de 24 h entre parada y salida solo vale para equipos por horas.
+    tipoMedidor: Medidor;
     // Frente y lugar de su última intervención (para autocompletar).
     frenteId: string | null;
     lugarId: string | null;
@@ -148,7 +156,6 @@ export type OpcionesIntervencion = {
     nombre: string;
     esPlanificado: boolean;
   }[];
-  areas: { id: string; nombre: string; tipo: "DEMORA" | "PARADA" }[];
   personas: { id: string; nombre: string }[];
   lugares: { id: string; nombre: string }[];
   frentes: { id: string; nombre: string }[];
@@ -165,11 +172,11 @@ export type FiltroReporte = {
 };
 
 export type ResultadoImportacion =
-  | { fila: number; accion: "CREADO"; cruce: boolean; backlog: boolean }
+  | { fila: number; accion: "CREADO"; cruce: boolean }
   | { fila: number; accion: "OMITIDO" }
   | {
       fila: number;
-      error: "EQUIPO" | "MOTIVO" | "AREA" | "DUPLICADO" | "DATOS";
+      error: "EQUIPO" | "MOTIVO" | "DUPLICADO" | "DATOS";
     };
 
 export interface LectorIntervenciones {
@@ -183,6 +190,8 @@ export interface LectorIntervenciones {
   // Un motivo activo de la empresa (validar al guardar sin cargar todas las opciones).
   motivo(empresaId: string, id: string): Promise<OpcionesIntervencion["motivos"][number] | null>;
   nombreEmpresa(empresaId: string): Promise<string>;
+  // Casillas de 8 y 9 del PDF: motivos y sistemas activos de la empresa.
+  catalogosPdf(empresaId: string): Promise<CatalogosF40>;
   // Ruta de la firma precargada del usuario (para la vista previa del PDF), o null.
   miFirma(): Promise<string | null>;
   // URL firmadas (ruta → URL) para mostrar fotos y firmas después de pintar la página.

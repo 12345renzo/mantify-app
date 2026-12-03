@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   Gauge,
+  IdCard,
   Layers,
   LayoutDashboard,
   LibraryBig,
@@ -77,6 +78,7 @@ export const IconoPlanes = crear(Layers);
 export const IconoPago = crear(CreditCard);
 export const IconoPersonas = crear(Users);
 export const IconoCatalogo = crear(LibraryBig);
+export const IconoCargo = crear(IdCard);
 export const IconoEquipo = crear(Truck);
 export const IconoLlave = crear(Wrench);
 export const IconoFirma = crear(PenLine);

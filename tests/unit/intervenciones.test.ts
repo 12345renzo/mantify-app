@@ -1,3 +1,4 @@
+import { unzipSync } from "fflate";
 import { readSheet } from "read-excel-file/node";
 import sharp from "sharp";
 import { pdfF40 } from "@/modules/intervenciones/application/pdf-f40";
@@ -11,7 +12,6 @@ import {
   puedeValidar,
 } from "@/modules/intervenciones/domain/acceso";
 import {
-  backlogDesdeHallazgo,
   cerrarIntervencion,
   cerrarOtConReporte,
   darVbIntervencion,
@@ -34,11 +34,8 @@ import {
   type CerrarEntrada,
   type IniciarEntrada,
 } from "@/modules/intervenciones/application/esquemas";
-import {
-  filaDiario,
-  hojasMensual,
-  pdfDiario,
-} from "@/modules/intervenciones/application/reportes";
+import { pdfDiario } from "@/modules/intervenciones/application/pdf-diario";
+import { hojasMensual } from "@/modules/intervenciones/application/reportes";
 import type {
   Intervencion,
   IntervencionDetalle,
@@ -56,7 +53,7 @@ import {
   generaEngrase,
 } from "@/modules/intervenciones/domain/reglas-motivo";
 import { revisarIntervencion } from "@/modules/intervenciones/domain/revision-intervencion";
-import { crearPdf, textoPdf } from "@/shared/exportar/pdf";
+import { textoPdf } from "@/shared/exportar/pdf";
 import { crearXlsx, neutralizar } from "@/shared/exportar/xlsx";
 import type { Actor } from "@/shared/kernel/actor";
 import { ok } from "@/shared/kernel/result";
@@ -117,6 +114,25 @@ describe("revisión de la parada", () => {
     expect(codigos(revisarIntervencion({ ...base, fin: base.inicio }, []))).toEqual([
       "SALIDA_ANTES!",
     ]);
+  });
+  it("horómetro de salida igual o menos de 1 sobre la parada bloquea", () => {
+    expect(codigos(revisarIntervencion({ ...base, horometroFin: 100 }, []))).toEqual([
+      "HOROMETRO_BAJA!",
+    ]);
+    expect(codigos(revisarIntervencion({ ...base, horometroFin: 100.5 }, []))).toEqual([
+      "HOROMETRO_BAJA!",
+    ]);
+    expect(revisarIntervencion({ ...base, horometroFin: 101 }, [])).toEqual([]);
+  });
+  it("en equipos por horas la diferencia no pasa de 24; en km no hay tope", () => {
+    const horas = { ...base, medidor: "HORAS" as const };
+    expect(codigos(revisarIntervencion({ ...horas, horometroFin: 125 }, []))).toEqual([
+      "HOROMETRO_DIFERENCIA_MAXIMA!",
+    ]);
+    expect(revisarIntervencion({ ...horas, horometroFin: 124 }, [])).toEqual([]);
+    expect(
+      revisarIntervencion({ ...base, medidor: "KILOMETROS", horometroFin: 500 }, []),
+    ).toEqual([]);
   });
   it("horómetro de salida menor bloquea", () => {
     expect(codigos(revisarIntervencion({ ...base, horometroFin: 99 }, []))).toEqual([
@@ -334,9 +350,10 @@ const intervencion = (extra: Partial<Intervencion> = {}): Intervencion => ({
   responsableId: null,
   responsable: "Taller (Pérez) & Hijos",
   descripcion: "=SUMA(A1) cambio de manguera",
-  hallazgo: null,
   areaDemora: null,
-  areaParada: "Mecánica",
+  areaDemoraOtro: null,
+  areaParada: "MANTENIMIENTO",
+  areaParadaOtro: null,
   estado: "CERRADA",
   cruceConfirmado: false,
   backlog: null,
@@ -385,7 +402,7 @@ describe("exportación: mismas filas que la consulta", () => {
     expect(neutralizar("normal")).toBe("normal");
     const hojas = hojasMensual("2026-11", filas);
     const bytes = crearXlsx(hojas);
-    const detalle = await readSheet(Buffer.from(bytes), 2);
+    const detalle = await readSheet(Buffer.from(bytes), 3);
     expect(detalle.length).toBe(filas.length + 1);
     expect(detalle.map((f) => f[0])).toEqual([
       "Código",
@@ -394,34 +411,46 @@ describe("exportación: mismas filas que la consulta", () => {
     ]);
     expect(detalle[1][11]).toBe("'=SUMA(A1) cambio de manguera");
     expect(detalle[1][7]).toBe(2);
-    const resumen = await readSheet(Buffer.from(bytes), 1);
+    const resumen = await readSheet(Buffer.from(bytes), 2);
     expect(resumen.slice(1).map((f) => [f[0], f[1], f[3], f[5]])).toEqual([
       ["EQ-1", 1, 1, 1],
       ["EQ-2", 1, 0, null],
     ]);
   });
 
-  it("PDF: cada fila del reporte está en el archivo, con el texto escapado", () => {
-    const tabla = pdfDiario("Minera <Sur>", "2026-11-19", filas);
-    expect(tabla.filas).toEqual(filas.map(filaDiario));
-    const pdf = Buffer.from(crearPdf(tabla)).toString("latin1");
-    expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+  it("PDF del día: formato del modelo, resumen y texto escapado", () => {
+    const pdf = Buffer.from(
+      pdfDiario({ empresa: "Minera <Sur>", emitidoPor: "Ana Pérez" }, "2026-11-19", filas),
+    ).toString("latin1");
+    expect(pdf.startsWith("%PDF")).toBe(true);
     expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
-    for (const f of tabla.filas) {
-      expect(pdf).toContain(textoPdf(f[0]));
-      expect(pdf).toContain(textoPdf(f[1]));
+    for (const t of [
+      "REPORTE DIARIO DE MANTENIMIENTO",
+      "Minera <Sur>",
+      "Fecha: 19/11/2026",
+      "Emitido por: Ana Pérez",
+      "RESUMEN DEL DIA",
+      "1 cerrada, 1 abierta",
+      "1 / 1",
+      "MCI 1, PM1 1",
+      "INTERVENCIONES",
+      "Planner de mantenimiento",
+      "Supervisor (V.B.)",
+      "Pagina 1 de 1",
+    ]) {
+      expect(pdf, t).toContain(textoPdf(t));
     }
-    // Paréntesis escapados: el texto no rompe la estructura del PDF.
-    expect(pdf).toContain("(Taller \\(Pérez\\) & Hijos)".replace("é", "\xe9"));
-    expect(pdf).toContain("Minera <Sur>");
+    // Cada intervención con su encabezado (ordenadas por hora) y el texto escapado.
+    expect(pdf).toContain(textoPdf("1. EQ-1 Camión | MCI | No planificada").slice(1, -1));
+    expect(pdf).toContain("Taller \\(Pérez\\) & Hijos".replace("é", "\xe9"));
   });
 
-  it("PDF con muchas filas: varias páginas y el xref apunta a cada objeto", () => {
+  it("PDF del día con muchas intervenciones: varias páginas y el xref apunta a cada objeto", () => {
     const muchas = Array.from({ length: 120 }, (_, i) =>
       intervencion({ id: String(i), codigo: `ST-${String(i).padStart(6, "0")}` }),
     );
     const pdf = Buffer.from(
-      crearPdf(pdfDiario("X", "2026-11-19", muchas)),
+      pdfDiario({ empresa: "X", emitidoPor: null }, "2026-11-19", muchas),
     ).toString("latin1");
     const paginas = Number(/\/Count (\d+)/.exec(pdf)![1]);
     expect(paginas).toBeGreaterThan(2);
@@ -433,7 +462,7 @@ describe("exportación: mismas filas que la consulta", () => {
     offsets.forEach((o, i) =>
       expect(pdf.slice(o).startsWith(`${i + 1} 0 obj`)).toBe(true),
     );
-    expect(pdf).toContain(textoPdf("ST-000119"));
+    expect(pdf).toContain(textoPdf(`Pagina 1 de ${paginas}`));
   });
 });
 
@@ -447,8 +476,6 @@ const F40_VACIO = {
   motivoId: "m-mci",
   lugarId: null,
   frenteId: null,
-  areaParadaId: null,
-  areaDemoraId: null,
   sistemas: [],
   tareas: [],
   materiales: [],
@@ -500,6 +527,7 @@ function repos(
             horometro: 100,
             frenteId: null,
             lugarId: null,
+            tipoMedidor: "HORAS",
           },
         ],
         motivos: [
@@ -510,7 +538,6 @@ function repos(
             esPlanificado: false,
           },
         ],
-        areas: [],
         personas: [],
         lugares: [],
         frentes: [],
@@ -521,6 +548,7 @@ function repos(
       motivo: async (_e, id) =>
         id === "m-mci" ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false } : null,
       nombreEmpresa: async () => "Minera Sur",
+      catalogosPdf: async () => ({ motivos: [], sistemas: [] }),
       urls: async () => ({}),
       miFirma: async () => null,
       archivos: async () => new Map(),
@@ -548,7 +576,6 @@ function repos(
             fila: filas[0].fila,
             accion: "CREADO" as const,
             cruce: true,
-            backlog: true,
           },
           { fila: filas[1].fila, accion: "OMITIDO" as const },
         ]),
@@ -720,15 +747,16 @@ describe("casos de uso", () => {
       turno: "DIA",
       lugar: "Taller",
       frente: "Frente Norte",
-      areaParada: "Mantenimiento",
-      areaDemora: "Logística",
+      areaParada: "MANTENIMIENTO",
+      areaParadaOtro: "",
+      areaDemora: "OTROS",
+      areaDemoraOtro: "Logística E2E",
       supervisorId: UUID,
       sistemas: [UUID],
       sistemaOtro: "",
       tareas: [{ descripcion: "Cambio" }],
       materiales: [],
       observaciones: "",
-      hallazgo: "",
       engrase: null,
       fotosMeta: [],
       clave: UUID,
@@ -798,32 +826,7 @@ describe("casos de uso", () => {
     expect(x.ok || x.error.message).toBe("fotos_maximo");
   });
 
-  it("backlog desde hallazgo: clave = id de la parada, observado el día de la salida", async () => {
-    const conHallazgo = {
-      ...intervencion({ hallazgo: "Abrazadera rota" }),
-      ...F40_VACIO,
-    };
-    const { r, llamadas } = repos({ detalle: conHallazgo });
-    const x = await backlogDesdeHallazgo(
-      actor("TECNICO"),
-      { intervencionId: UUID, componente: "Abrazadera", criticidad: "ALTA" },
-      r,
-      AHORA,
-    );
-    expect(x.ok).toBe(true);
-    expect(llamadas).toEqual([
-      `backlog:${conHallazgo.id}:${conHallazgo.id}:2026-11-19`,
-    ]);
-    const sin = await backlogDesdeHallazgo(
-      actor("TECNICO"),
-      { intervencionId: UUID, componente: "x", criticidad: "ALTA" },
-      repos({ detalle: { ...intervencion(), ...F40_VACIO } }).r,
-      AHORA,
-    );
-    expect(sin.ok || sin.error.message).toBe("intervencion_no_valida");
-  });
-
-  it("importar: resume creadas, ya importadas, cruces, backlogs y errores; el técnico no importa", async () => {
+  it("importar: resume creadas, ya importadas, cruces y errores; el técnico no importa", async () => {
     const xlsx = crearXlsx([{ nombre: "x", filas: [["a"]] }]);
     const { r } = repos();
     const x = await importarIntervenciones(actor("PLANIFICADOR"), xlsx, r);
@@ -831,7 +834,6 @@ describe("casos de uso", () => {
       creadas: 1,
       repetidas: 1,
       conCruce: 1,
-      backlogs: 1,
       errores: [
         { fila: 4, motivo: "La salida debe ser posterior a la parada." },
       ],
@@ -864,8 +866,9 @@ describe("casos de uso", () => {
     expect(rk.ok && rk.value).toEqual([
       { equipoId: "eq", equipo: "EQ-1", fallas: 1, horas: 2 },
     ]);
-    const pdf = await exportarDiario(actor("GERENTE"), "2026-11-19", r);
-    expect(pdf.ok && pdf.value.nombre).toBe("intervenciones-2026-11-19.pdf");
+    const perfil = Promise.resolve({ empresa: "Minera Sur", nombre: "Ana" });
+    const pdf = await exportarDiario(actor("GERENTE"), "2026-11-19", r, perfil);
+    expect(pdf.ok && pdf.value.nombre).toBe("reporte-diario-2026-11-19.pdf");
     const xl = await exportarMensual(actor("GERENTE"), "2026-02", r);
     expect(xl.ok && xl.value.nombre).toBe("intervenciones-2026-02.xlsx");
     expect(filtros).toEqual([
@@ -873,7 +876,7 @@ describe("casos de uso", () => {
       { desde: "2026-11-19", hasta: "2026-11-19" },
       { desde: "2026-02-01", hasta: "2026-02-28" },
     ]);
-    const sin = await exportarDiario(null, "2026-11-19", r);
+    const sin = await exportarDiario(null, "2026-11-19", r, perfil);
     expect(sin.ok || sin.error.code).toBe("UNAUTHENTICATED");
   });
 });
@@ -940,15 +943,16 @@ describe("F-40: registrar, editar y V°B°", () => {
     turno: "DIA",
     lugar: "Taller",
     frente: "Frente Norte",
-    areaParada: "Mantenimiento",
-    areaDemora: "Logística",
+    areaParada: "MANTENIMIENTO",
+    areaParadaOtro: "",
+    areaDemora: "OTROS",
+    areaDemoraOtro: "Logística E2E",
     supervisorId: UUID,
     sistemas: [UUID],
     sistemaOtro: "",
     tareas: [{ descripcion: "Cambio" }],
     materiales: [],
     observaciones: "",
-    hallazgo: "",
     engrase: null,
     fotosMeta: [],
     clave: UUID,
@@ -981,11 +985,16 @@ describe("F-40: registrar, editar y V°B°", () => {
     expect(r1.ok || r1.error).toBe("supervisor_sin_firma");
     const r2 = armarVistaPrevia(entrada, contexto(true));
     expect(r2.ok).toBe(true);
-    const pdf = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, "Minera Sur", new Map())) : "";
+    const pdf = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, { empresa: "Minera Sur", logo: null }, new Map())) : "";
     expect(pdf.startsWith("%PDF")).toBe(true);
     expect(pdf).toContain("VISTA PREVIA");
-    expect(pdf).toContain("Frente Norte");
+    expect(pdf).toContain("FRENTE NORTE");
     expect(r2.ok && r2.value.responsable).toBe("Taller X");
+    // Sin firmas aún: cargo y fecha avisan cuándo aparecen.
+    const previa = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, { empresa: "Minera Sur", logo: null, vistaPrevia: true }, new Map())) : "";
+    expect(previa).toContain("Aparece al guardar");
+    expect(previa).toContain("Aparece con el V");
+    expect(pdf).not.toContain("Aparece al guardar");
     // Revisa lo mismo que Guardar sin ir a la base: salida antes de la parada, horas de más.
     expect(armarVistaPrevia({ ...entrada, fin: "2026-11-19T07:00" }, contexto(true))).toEqual({ ok: false, error: "salida_antes" });
     expect(armarVistaPrevia({ ...entrada, horasReales: 99 }, contexto(true))).toEqual({ ok: false, error: "horas_reales" });
@@ -1064,17 +1073,28 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
     fotos: [{ id: "f1", ruta: "x/1.jpg", url: null, etapa: "ANTES", descripcion: "Fuga" }],
   };
 
-  it("una hoja con campos, tareas, materiales y las dos firmas; las fotos en la página siguiente", async () => {
+  it("una hoja con logo, campos, casillas con X, tareas, materiales y las dos firmas; las fotos en el anexo", async () => {
     const { r } = repos({ detalle: aprobada });
     r.lector.archivos = async (rutas) => new Map(rutas.map((x) => [x, jpeg]));
     const x = await exportarF40(actor("GERENTE"), UUID, r);
     expect(x.ok && x.value.nombre).toBe("ST-000001-SGIF-FOR-MTTO-40.pdf");
     const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
-    for (const t of ["Código: SGIF-FOR-MTTO-40", "N°: ST-000001", "1. Cambio de manguera", "Manguera 1/2", "Tito Técnico", "Sara Sup", "Antes · Fuga"]) {
+    for (const t of [
+      "SISTEMA DE GESTIÓN MINERA SUR - REPORTE DE",
+      "SGIF-FOR-MTTO-40",
+      "ST-000001",
+      "NO PLANIFICADA",
+      "Cambio de manguera",
+      "Manguera 1/2",
+      "Tito Técnico",
+      "Sara Sup",
+      "ANEXOS - EVIDENCIA FOTOGRÁFICA",
+      "Fuga",
+    ]) {
       expect(pdf).toContain(textoPdf(t));
     }
-    expect(pdf).toContain(textoPdf("[ ] Planificada [X] No planificada [ ] Otros"));
-    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(3);
+    // Logo + 2 firmas + 1 foto.
+    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(4);
     expect(pdf).toContain("/Count 2");
   });
 
@@ -1086,7 +1106,8 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
     r.lector.archivos = async (rutas) => new Map(rutas.map((x) => [x, webp]));
     const x = await exportarF40(actor("GERENTE"), UUID, r);
     const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
-    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(1);
+    // Foto + logo, ambos WebP pasados a JPEG.
+    expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(2);
     expect(pdf).toContain("/DCTDecode");
   });
 
@@ -1153,15 +1174,16 @@ describe("cierre de OT con reporte completo", () => {
     turno: "DIA",
     lugar: "Taller",
     frente: "Frente Norte",
-    areaParada: "Mantenimiento",
-    areaDemora: "Logística",
+    areaParada: "MANTENIMIENTO",
+    areaParadaOtro: "",
+    areaDemora: "OTROS",
+    areaDemoraOtro: "Logística E2E",
     supervisorId: UUID,
     sistemas: [UUID],
     sistemaOtro: "",
     tareas: [{ descripcion: "Cambio" }],
     materiales: [],
     observaciones: "",
-    hallazgo: "",
     engrase: null,
     fotosMeta: [],
     clave: UUID,
@@ -1192,19 +1214,39 @@ describe("Excel con el formato de Google Forms", () => {
       intervencion({ tipoParada: "NO_PLANIFICADA", sistema: "Motor", frente: "Lomadas 4", lugar: "Campo", horasReales: 1.5, nFotos: 2, observaciones: "Ok" }),
       intervencion({ codigo: "RP-9", estado: "ABIERTA", fin: null }),
     ]);
-    const f = hojas.find((h) => h.nombre === "Respuestas de formulario 1")!;
+    const f = hojas[0];
+    expect(f.nombre).toBe("Respuestas de formulario 1");
     expect(f.filas[0]).toEqual([
-      "Marca temporal", "Flota", "Código", "Tipo de parada", "Motivo de parada", "Sistema", "Descripción",
-      "Responsable", "Frente", "Horómetro de parada", "Horómetro de salida", "Fecha y hora de parada",
-      "Fecha y hora de salida", "Tiempo real", "Responsable de la demora", "Responsable de la parada",
-      "Lugar", "Observaciones", "Foto",
+      "Marca temporal", "FLOTA", "CÓDIGO", "TIPO DE PARADA", "MOTIVO DE PARADA", "SISTEMA / COMPONENTE",
+      "DESCRIPCIÓN DE LA TAREA", "RESPONSABLE", "FRENTE DE TRABAJO", "HORÓMETRO DE PARADA", "HORÓMETRO DE SALIDA",
+      "FECHA Y HORA DE PARADA (día/mes/año Hora: min)", "FECHA Y HORA DE SALIDA (día/mes/año Hora: min)",
+      "TIEMPO REAL DE LA INTERVENCIÓN (H)", "RESPONSABLE DE LA DEMORA", "RESPONSABLE DE LA PARADA",
+      "LUGAR DE INTERVENCIÓN", "OBSERVACIONES", "EVIDENCIA FOTOGRÁFICA",
     ]);
     expect(f.filas.length).toBe(2);
     expect(f.filas[1]).toEqual([
-      "2026-11-19 10:05", "Camión", "EQ-1", "NO PLANIFICADA", "MCI", "Motor", "=SUMA(A1) cambio de manguera",
-      "Taller (Pérez) & Hijos", "Lomadas 4", 100, 102, "2026-11-19 08:00", "2026-11-19 10:00", 1.5, null,
-      "Mecánica", "Campo", "Ok", "(2 foto(s) en la app)",
+      new Date("2026-11-19T10:05Z"), "Camión", "EQ-1", "NO PLANIFICADA", "MCI", "Motor", "=SUMA(A1) cambio de manguera",
+      "Taller (Pérez) & Hijos", "Lomadas 4", 100, 102, new Date("2026-11-19T08:00Z"), new Date("2026-11-19T10:00Z"), 1.5, null,
+      "Mantenimiento", "Campo", "Ok", "(2 foto(s) en la app)",
     ]);
+  });
+
+  it("el Excel exportado se abre con fechas reales, filas grises y se vuelve a importar", async () => {
+    const bytes = crearXlsx(
+      hojasMensual("2026-11", [
+        intervencion({ descripcion: "Cambio de filtro", areaParada: "MANTENIMIENTO", areaDemora: "MANTENIMIENTO" }),
+      ]),
+    );
+    const xml = new TextDecoder().decode(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+    expect(xml).toContain('state="frozen"');
+    expect(xml).toMatch(/<c r="A2" s="6">/); // primera fila de datos: fecha sobre gris, como el modelo
+    const leida = await readSheet(Buffer.from(bytes), 1);
+    expect(leida[1][0]).toEqual(new Date("2026-11-19T10:05Z"));
+    const r = prepararImportacion(leida, 10);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.validas).toHaveLength(1);
+    expect(r.validas[0]).toMatchObject({ equipo: "EQ-1", inicio: "2026-11-19T08:00", fin: "2026-11-19T10:00", descripcion: "Cambio de filtro" });
   });
 });
 
@@ -1219,13 +1261,11 @@ describe("importar el Excel de Google Forms", () => {
     "2026-11-19 10:05", "Camión", "EQ-1", "NO PLANIFICADA", motivo, "Motor", "Cambio de filtro", "Tito",
     "Lomadas 4", 100, 102, "19/11/2026 08:00", "19/11/2026 10:00", 2, "MANTENIMIENTO", "MANTENIMIENTO", "CAMPO", obs,
   ];
-  it("sin columna de ID: lo arma del contenido (mismo archivo, mismo ID); mapea motivos y hallazgos", () => {
+  it("sin columna de ID: lo arma del contenido (mismo archivo, mismo ID); mapea motivos y responsables", () => {
     const r = prepararImportacion([enc, fila("MP1", "Revisar sello"), fila("LUBRICACIÓN", "Materiales: grasa")], 10);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.validas.map((v) => v.motivo)).toEqual(["PM1", "ENGRASE"]);
-    expect(r.validas[0].hallazgo).toBe("Revisar sello");
-    expect(r.validas[1].hallazgo).toBeNull();
     expect(r.validas[0].areaParada).toBe("MANTENIMIENTO");
     expect(r.validas[0].idImportacion).toMatch(/^GF-[0-9a-f]{8}$/);
     const otra = prepararImportacion([enc, fila("MP1", "Revisar sello")], 10);

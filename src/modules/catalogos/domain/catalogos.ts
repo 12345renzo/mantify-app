@@ -1,20 +1,25 @@
-// Los 11 catálogos de la empresa. Cada uno es una tabla con id, activo y los campos que declara aquí:
+// Los catálogos de la empresa. Cada uno es una tabla con id, activo y los campos que declara aquí:
 // el formulario, la validación, la tabla y lo que se escribe en la base salen de esta lista.
 export const CODIGOS_CATALOGO = [
   "ubicaciones",
   "categorias_equipo",
   "sistemas_mantenimiento",
   "motivos_parada",
-  "areas_responsables",
   "motivos_retiro_neumatico",
   "tipos_grasa",
   "nombres_plan_preventivo",
   "plantillas_actividades",
   "plantillas_puntos_engrase",
   "plantillas_disposicion_neumatico",
+  "cargos",
 ] as const;
 
 export type CodigoCatalogo = (typeof CODIGOS_CATALOGO)[number];
+
+// Los que salen como pestañas en Catálogos. Cargos tiene su propio módulo (solo el planificador).
+export const EN_CATALOGOS: readonly CodigoCatalogo[] = CODIGOS_CATALOGO.filter(
+  (c) => c !== "cargos",
+);
 
 export type Campo =
   | {
@@ -222,24 +227,6 @@ export const CATALOGOS: Record<CodigoCatalogo, DefCatalogo> = {
       return null;
     },
   },
-  areas_responsables: {
-    titulo: "Áreas responsables",
-    singular: "área",
-    descripcion: "Quién responde por una demora o por una parada.",
-    campos: [
-      nombre(),
-      {
-        clave: "tipo",
-        etiqueta: "Tipo",
-        tipo: "opciones",
-        opciones: { DEMORA: "Demora", PARADA: "Parada" },
-        requerido: true,
-      },
-    ],
-    principal: "nombre",
-    ordenarPor: ["tipo", "nombre"],
-    unico: "una con ese nombre y tipo",
-  },
   motivos_retiro_neumatico: {
     titulo: "Retiro de neumático",
     singular: "motivo",
@@ -248,6 +235,16 @@ export const CATALOGOS: Record<CodigoCatalogo, DefCatalogo> = {
     principal: "nombre",
     ordenarPor: ["nombre"],
     unico: "uno con ese nombre",
+  },
+  cargos: {
+    titulo: "Cargos",
+    singular: "cargo",
+    descripcion:
+      "Cargos del personal: mecánico, supervisor… Cada persona tiene uno y sale en sus firmas.",
+    campos: [nombre()],
+    principal: "nombre",
+    ordenarPor: ["nombre"],
+    unico: "un cargo con ese nombre",
   },
   tipos_grasa: {
     titulo: "Tipos de grasa",

@@ -2,6 +2,7 @@ import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import type { Cupo } from "../domain/reglas-persona-cuenta";
+import type { OpcionCargo } from "../ui/campos-persona";
 import { empresaDeTrabajo, exigirPermiso } from "./acceso";
 
 export type PersonaFila = {
@@ -12,6 +13,7 @@ export type PersonaFila = {
   tipoDocumento: string | null;
   numeroDocumento: string | null;
   cargo: string | null;
+  cargoId: string | null;
   telefono: string | null;
   tipoVinculo: string | null;
   activa: boolean;
@@ -31,6 +33,8 @@ export type CuentaFila = {
 export type Personal = {
   empresa: { id: string; nombre: string };
   cupo: Cupo;
+  // Cargos de la empresa (activos y no) para los formularios de persona.
+  cargos: OpcionCargo[];
   personas: PersonaFila[];
   cuentas: CuentaFila[];
 };
@@ -43,7 +47,7 @@ export type MiPerfil = {
 
 // «Ver perfil» y «Ver empresa» del menú de usuario: solo lectura.
 export type MiFicha = {
-  persona: Omit<PersonaFila, "id" | "documento" | "cuentaId"> | null;
+  persona: Omit<PersonaFila, "id" | "documento" | "cuentaId" | "cargoId"> | null;
   empresa: {
     nombre: string;
     razonSocial: string | null;

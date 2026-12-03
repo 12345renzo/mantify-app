@@ -4,7 +4,7 @@ Status: approved (2026-12-02), con las decisiones de abajo
 
 Spec original: `SPEC-intervenciones.md` (módulo construido, sin commit). Esta delta solo describe lo que
 cambia; todo lo demás (permisos, RLS, V°B°, reglas de motivo, Engrase, WhatsApp, Excel) se hereda tal cual.
-Se aplican también `RENDIMIENTO.md` y los patrones ya hechos en Equipos el 2026-12-02 (avisos, errores
+Se aplican también `REQUISITOS.md` (antes `RENDIMIENTO.md`) y los patrones ya hechos en Equipos el 2026-12-02 (avisos, errores
 bajo el campo, `sinReinicio`, `Esqueleto cargando`, filtros en el navegador, arreglo de `<select>` en Safari).
 
 ## Objetivo

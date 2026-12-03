@@ -19,7 +19,10 @@ import { IconoAtras, IconoEmpresa } from "@/shared/ui/iconos";
 import { Encabezado, Esqueleto } from "../../encabezado";
 import { AccionesFila } from "../acciones-fila";
 import { BotonRespaldo } from "@/modules/reportes/ui/boton-respaldo";
+import { rutaLogo } from "@/shared/kernel/logo-empresa";
+import { createSupabaseServerClient } from "@/shared/supabase/server";
 import { CuentasEmpresa } from "./cuentas-empresa";
+import { LogoEmpresa } from "./logo-empresa";
 
 export const metadata: Metadata = { title: "Empresa" };
 
@@ -39,7 +42,7 @@ export default function EmpresaPage({ params }: PageProps<"/empresas/[id]">) {
             <Esqueleto alto="h-16" />
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="lg:col-span-2">
-                <Esqueleto alto="h-72" />
+                <Esqueleto alto="h-72" cargando="Cargando empresa…" />
               </div>
               <Esqueleto alto="h-72" />
             </div>
@@ -66,6 +69,13 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const empresa = r.value;
   if (!empresa) notFound();
 
+  // Sin await: el logo aparece cuando llegue, sin frenar la página.
+  const logo = createSupabaseServerClient()
+    .then((db) =>
+      db.storage.from("archivos").createSignedUrl(rutaLogo(empresa.id), 300),
+    )
+    .then((r) => r.data?.signedUrl ?? null)
+    .catch(() => null);
   const plan = planes.find((p) => p.id === empresa.planId);
   const hoy = hoyEn(empresa.zonaHoraria);
   const dias = empresa.fechaFin ? diasEntre(hoy, empresa.fechaFin) : null;
@@ -82,7 +92,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         icono={IconoEmpresa}
         color="var(--mod-plataforma)"
         titulo={
-          <span className="flex flex-wrap items-center gap-3">
+          <span className="flex flex-wrap items-center gap-3 break-words">
             {empresa.nombre}
             <EstadoPill estado={empresa.estado} />
           </span>
@@ -240,12 +250,19 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           </Suspense>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-24 lg:self-start">
+        <div className="order-first flex min-w-0 flex-col gap-6 lg:sticky lg:top-24 lg:order-none lg:self-start">
           <section className={`${tarjeta} p-5 sm:p-6`}>
             <h2 className="mb-3 text-base font-semibold tracking-[-0.02em]">
               Acciones
             </h2>
             <AccionesFila empresa={empresa} planes={planes} hoy={hoy} />
+          </section>
+
+          <section className={`${tarjeta} p-5 sm:p-6`}>
+            <h2 className="mb-3 text-base font-semibold tracking-[-0.02em]">
+              Logo
+            </h2>
+            <LogoEmpresa url={logo} />
           </section>
 
           <section className={`${tarjeta} p-5 sm:p-6`}>
@@ -257,7 +274,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                 Ficha
               </span>
             </div>
-            <dl className="mt-3 flex flex-col gap-2.5 text-sm">
+            <dl className="mt-3 grid gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-1">
               <Dato
                 etiqueta="Razón social"
                 valor={empresa.razonSocial ?? "—"}
@@ -282,7 +299,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
       <dt className="text-[10px] font-semibold tracking-[0.1em] text-muted uppercase">
         {etiqueta}
       </dt>
-      <dd className="mt-0.5 truncate text-sm font-medium tabular-nums">
+      <dd className="mt-0.5 truncate text-sm font-medium tabular-nums" title={valor}>
         {valor}
       </dd>
     </div>

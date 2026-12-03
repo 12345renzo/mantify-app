@@ -1,9 +1,20 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { CamposPersona } from "@/modules/identidad/ui/campos-persona";
-import { boton, campo, etiqueta } from "@/shared/ui/estilos";
+import {
+  CAMPOS_PERSONA,
+  cambiarRolSchema,
+  personaSchema,
+  valoresDe,
+} from "@/modules/identidad/application/esquemas";
+import {
+  CamposPersona,
+  type OpcionCargo,
+} from "@/modules/identidad/ui/campos-persona";
+import { Campo } from "@/shared/ui/campo";
+import { campo } from "@/shared/ui/estilos";
+import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
 import {
   cambiarRolAction,
   editarPersonaAction,
@@ -12,62 +23,23 @@ import {
 
 const enlace = "text-sm font-semibold text-primary hover:underline";
 
-function Pie({
-  estado,
-  pendiente,
-  onCerrar,
-}: {
-  estado: EstadoIdentidad;
-  pendiente: boolean;
-  onCerrar: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-      {estado.error && (
-        <p className="mr-auto text-sm text-bad" aria-live="polite">
-          {estado.error}
-        </p>
-      )}
-      <button type="button" onClick={onCerrar} className={boton.secundario}>
-        Cancelar
-      </button>
-      <button type="submit" disabled={pendiente} className={boton.primario}>
-        {pendiente ? "Guardando..." : "Guardar cambios"}
-      </button>
-    </div>
-  );
-}
-
-// Un solo disparador + modal; la key reinicia el formulario cada vez que se abre.
-function useModal() {
-  const [abierto, setAbierto] = useState(false);
-  const [vez, setVez] = useState(0);
-  return {
-    abierto,
-    vez,
-    abrir: () => {
-      setVez((n) => n + 1);
-      setAbierto(true);
-    },
-    cerrar: () => setAbierto(false),
-  };
-}
-
 export type ValoresPersona = {
   nombres: string;
   apellidos: string;
   tipoDocumento: string;
   numeroDocumento: string;
-  cargo: string;
+  cargoId: string;
   telefono: string;
   tipoVinculo: string;
 };
 
 export function ModalEditarPersona({
   personaId,
+  cargos,
   valores,
 }: {
   personaId: string;
+  cargos: OpcionCargo[];
   valores: ValoresPersona;
 }) {
   const m = useModal();
@@ -79,12 +51,14 @@ export function ModalEditarPersona({
       <Modal
         abierto={m.abierto}
         onCerrar={m.cerrar}
+        confirmarSalida
         titulo="Editar personal"
         descripcion="Cambia los datos de la persona. Su cuenta y su estado no cambian."
       >
         <FormPersona
           key={m.vez}
           personaId={personaId}
+          cargos={cargos}
           valores={valores}
           onCerrar={m.cerrar}
         />
@@ -95,31 +69,32 @@ export function ModalEditarPersona({
 
 function FormPersona({
   personaId,
+  cargos,
   valores,
   onCerrar,
 }: {
   personaId: string;
+  cargos: OpcionCargo[];
   valores: ValoresPersona;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: EstadoIdentidad, fd: FormData) => {
-      const r = await editarPersonaAction(previo, fd);
-      if (r.exito) onCerrar();
-      return r;
-    },
-    {},
-  );
+  const f = useFormulario<EstadoIdentidad>({
+    accion: editarPersonaAction,
+    onListo: onCerrar,
+    validar: (fd) => erroresZod(personaSchema, valoresDe(fd, CAMPOS_PERSONA)),
+  });
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="personaId" value={personaId} />
       <div className="p-6">
-        <CamposPersona
-          valores={estado.valores ?? valores}
-          errores={estado.errores}
-        />
+        <CamposPersona cargos={cargos} valores={valores} errores={f.errores} />
       </div>
-      <Pie estado={estado} pendiente={pendiente} onCerrar={onCerrar} />
+      <PieFormulario
+        estado={f.estado}
+        pendiente={f.pendiente}
+        texto="Guardar cambios"
+        onCerrar={onCerrar}
+      />
     </form>
   );
 }
@@ -144,6 +119,7 @@ export function ModalRolCuenta({
       <Modal
         abierto={m.abierto}
         onCerrar={m.cerrar}
+        confirmarSalida
         titulo="Cambiar rol de la cuenta"
         descripcion={`${correo}. El correo y la persona no cambian.`}
       >
@@ -170,30 +146,37 @@ function FormRol({
   roles: { valor: string; etiqueta: string }[];
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: EstadoIdentidad, fd: FormData) => {
-      const r = await cambiarRolAction(previo, fd);
-      if (r.exito) onCerrar();
-      return r;
-    },
-    {},
-  );
+  const f = useFormulario<EstadoIdentidad>({
+    accion: cambiarRolAction,
+    onListo: onCerrar,
+    validar: (fd) =>
+      erroresZod(cambiarRolSchema, valoresDe(fd, ["cuentaId", "rol"])),
+  });
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="cuentaId" value={cuentaId} />
       <div className="p-6">
-        <label htmlFor="rol-cuenta" className={etiqueta}>
-          Rol
-        </label>
-        <select id="rol-cuenta" name="rol" defaultValue={rol} className={campo}>
-          {roles.map((r) => (
-            <option key={r.valor} value={r.valor}>
-              {r.etiqueta}
-            </option>
-          ))}
-        </select>
+        <Campo id="rol-cuenta" label="Rol" error={f.errores.rol}>
+          <select
+            id="rol-cuenta"
+            name="rol"
+            defaultValue={rol}
+            className={campo}
+          >
+            {roles.map((r) => (
+              <option key={r.valor} value={r.valor}>
+                {r.etiqueta}
+              </option>
+            ))}
+          </select>
+        </Campo>
       </div>
-      <Pie estado={estado} pendiente={pendiente} onCerrar={onCerrar} />
+      <PieFormulario
+        estado={f.estado}
+        pendiente={f.pendiente}
+        texto="Guardar cambios"
+        onCerrar={onCerrar}
+      />
     </form>
   );
 }

@@ -65,7 +65,10 @@ async function Contenido({
         <ListaEquipos
           filas={r.value}
           inicial={{
-            vista: uno(params.vista) === "inactivos" ? "inactivos" : "activos",
+            vista:
+              uno(params.vista) === "inactivos" || uno(params.vista) === "todos"
+                ? (uno(params.vista) as "inactivos" | "todos")
+                : "activos",
             q: uno(params.q) ?? "",
             pagina: uno(params.pagina),
           }}

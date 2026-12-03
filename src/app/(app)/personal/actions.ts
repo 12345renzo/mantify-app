@@ -11,11 +11,13 @@ import { darDeBajaPersona } from "@/modules/identidad/application/dar-de-baja-pe
 import { desactivarCuenta } from "@/modules/identidad/application/desactivar-cuenta";
 import {
   asignarPersonaSchema,
+  CAMPOS_PERSONA,
   cambiarRolSchema,
   crearCuentaSchema,
   cuentaIdSchema,
   darBajaSchema,
   personaSchema,
+  valoresDe,
 } from "@/modules/identidad/application/esquemas";
 import { reactivarPersona } from "@/modules/identidad/application/reactivar-persona";
 import { reemplazarPersona } from "@/modules/identidad/application/reemplazar-persona";
@@ -31,19 +33,6 @@ export type EstadoIdentidad = {
   credenciales?: { correo: string; clave: string };
 };
 
-const CAMPOS_PERSONA = [
-  "nombres",
-  "apellidos",
-  "tipoDocumento",
-  "numeroDocumento",
-  "cargo",
-  "telefono",
-  "tipoVinculo",
-];
-
-const valoresDe = (fd: FormData, campos: string[]) =>
-  Object.fromEntries(campos.map((c) => [c, String(fd.get(c) ?? "")]));
-
 const primerError = (e: z.ZodError) =>
   Object.fromEntries(
     Object.entries(z.flattenError(e).fieldErrors).map(([k, v]) => [
@@ -52,12 +41,17 @@ const primerError = (e: z.ZodError) =>
     ]),
   );
 
+// La base rechaza un cargo desactivado (lo demás ya lo revisó Zod).
+const CARGO_INVALIDO =
+  "Revisa los datos. Si el cargo está desactivado, actívalo en Catálogos o elige otro.";
+
 const MENSAJES_CUENTA = {
   CONFLICT:
     "Ese correo ya tiene una cuenta, o la persona elegida ya tiene una.",
   LIMIT:
     "Llegaste al límite de cuentas de tu plan. Asigna una cuenta libre o desactiva una que no se use.",
   FORBIDDEN: "No puedes crear ni cambiar cuentas con ese rol.",
+  VALIDATION: CARGO_INVALIDO,
 } as const;
 
 // Persona elegida (personaId) o persona nueva con los campos del formulario.
@@ -87,6 +81,7 @@ export async function crearPersonaAction(
       valores,
       error: mensajeError(r.error, {
         CONFLICT: "Ya hay una persona activa con ese documento.",
+        VALIDATION: CARGO_INVALIDO,
       }),
     };
   }
@@ -238,6 +233,7 @@ export async function editarPersonaAction(
       valores,
       error: mensajeError(r.error, {
         CONFLICT: "Ya hay una persona activa con ese documento.",
+        VALIDATION: CARGO_INVALIDO,
         FORBIDDEN: "No puedes editar a esta persona.",
       }),
     };
