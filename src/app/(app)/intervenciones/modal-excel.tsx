@@ -102,7 +102,7 @@ export function ModalExcel({ hoy }: { hoy: FechaISO }) {
               <select
                 id="excel-anio"
                 name="anio"
-                value={anio}
+                defaultValue={anio}
                 onChange={(e) => {
                   setAnio(e.target.value);
                   setMes("");
@@ -121,9 +121,10 @@ export function ModalExcel({ hoy }: { hoy: FechaISO }) {
             </Campo>
             <Campo id="excel-mes" label="Mes">
               <select
+                key={anio}
                 id="excel-mes"
                 name="mes"
-                value={mes}
+                defaultValue={mes}
                 onChange={(e) => setMes(e.target.value)}
                 disabled={!anio}
                 className={campo}

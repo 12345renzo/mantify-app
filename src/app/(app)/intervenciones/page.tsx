@@ -306,15 +306,15 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
               )}
             </>
           )}
-          <form className="flex flex-wrap items-end gap-2" role="search">
+          <form className="flex w-full flex-wrap items-stretch gap-2 sm:w-auto" role="search">
             <input type="hidden" name="modo" value={modo} />
             {motivo && <input type="hidden" name="motivo" value={motivo} />}
             {tabla && <input type="hidden" name="tabla" value="1" />}
             {modo === "dia" && (
-              <input name="fecha" type="date" max={hoy} defaultValue={fecha} aria-label="Día" className={campo2} />
+              <input name="fecha" type="date" max={hoy} defaultValue={fecha} aria-label="Día" className={`${campo2} w-full sm:w-auto`} />
             )}
             {modo === "mes" && (
-              <input name="mes" type="month" max={hoy.slice(0, 7)} defaultValue={mes} aria-label="Mes" className={campo2} />
+              <input name="mes" type="month" max={hoy.slice(0, 7)} defaultValue={mes} aria-label="Mes" className={`${campo2} w-full sm:w-auto`} />
             )}
             <input
               name="q"
@@ -323,7 +323,7 @@ async function Registro({ params, hoy }: { params: Params; hoy: string }) {
               defaultValue={q ?? ""}
               placeholder="N°, código, sistema, responsable…"
               aria-label="Buscar"
-              className={`${campo} sm:w-64`}
+              className={`${campo} min-w-0 flex-1 sm:w-64 sm:flex-none`}
             />
             <button type="submit" className={boton.secundario}>
               Ver

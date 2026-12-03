@@ -120,7 +120,7 @@ function SelectorCargo({ cargos, valores, errores }: Required<Props>) {
         <select
           id="cargoId"
           name="cargoId"
-          value={elegido}
+          defaultValue={elegido}
           onChange={(e) => setElegido(e.target.value)}
           className={campo}
           aria-invalid={errores.cargoId ? true : undefined}

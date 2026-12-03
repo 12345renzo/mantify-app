@@ -181,6 +181,8 @@ elegir** la opción. Por eso:
   Cualquier modal nuevo usa `Modal`, no un `<dialog>` propio.
 - `<select>` nativos con `name` (no componentes que imitan un select) y sin `pointer-events` raros
   encima.
+- `<select>` con `defaultValue` + `onChange`, **nunca `value`** en formularios: con `value`, React vuelve
+  a marcar la opción en cada render y en el celular la lista abierta se traba (y luego todas las demás).
 - Fechas y horas con `<input type="date">` / `datetime-local`; probar que Safari muestre su selector.
 - Antes de cerrar un cambio con formularios, probarlo en Safari de iPhone (o con Playwright
   `webkit`). Firefox sigue siendo el navegador principal de pruebas.

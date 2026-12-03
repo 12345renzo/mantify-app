@@ -118,10 +118,10 @@ function Seccion({
 }) {
   return (
     <fieldset
-      className={`grid content-start gap-4 rounded-xl border border-border p-4 sm:grid-cols-2 ${completa ? "lg:col-span-2" : ""}`}
+      className={`grid min-w-0 content-start gap-4 rounded-xl border border-border p-4 sm:grid-cols-2 ${completa ? "lg:col-span-2" : ""}`}
     >
       <legend className="flex items-center gap-2 px-1 text-xs font-semibold tracking-[0.08em] text-muted uppercase">
-        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary-soft px-1.5 text-[11px] text-fg">
+        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary-soft px-1.5 text-[11px] whitespace-nowrap text-fg">
           {n}
         </span>
         {titulo}
@@ -290,6 +290,8 @@ function FormF40({
     ),
   };
   const sistemasMarcados = new Set(json<string[]>(v.sistemas, []));
+  // Los <select> van con defaultValue (no value): con value, React reescribe la opción elegida en cada
+  // render (cada blur/validación) y en el celular (iOS) la lista nativa abierta queda trabada.
   const [equipoId, setEquipoId] = useState(v.equipoId);
   const [flota, setFlota] = useState(
     opciones.equipos.find((x) => x.id === v.equipoId)?.categoria ?? "",
@@ -453,7 +455,7 @@ function FormF40({
               >
                 <select
                   id="flota"
-                  value={flota}
+                  defaultValue={flota}
                   onChange={(ev) => setFlota(ev.currentTarget.value)}
                   className={campo}
                 >
@@ -467,7 +469,7 @@ function FormF40({
                 <select
                   id="equipoId"
                   name="equipoId"
-                  value={equipoId}
+                  defaultValue={equipoId}
                   required
                   onChange={(ev) => setEquipoId(ev.currentTarget.value)}
                   className={campo}
@@ -595,7 +597,7 @@ function FormF40({
               id="motivoId"
               name="motivoId"
               required
-              value={motivoId}
+              defaultValue={motivoId}
               onChange={(ev) => {
                 const id = ev.currentTarget.value;
                 setMotivoId(id);
@@ -1216,7 +1218,7 @@ function FormF40({
               id="supervisorId"
               name="supervisorId"
               required
-              value={supervisorId}
+              defaultValue={supervisorId}
               onChange={(ev) => setSupervisorId(ev.currentTarget.value)}
               aria-invalid={supervisorSinFirma || undefined}
               className={campo}
@@ -1589,7 +1591,7 @@ function SelectorResponsable({
           id={id}
           name={id}
           required
-          value={valor}
+          defaultValue={valor}
           onChange={(ev) => onCambio(ev.currentTarget.value)}
           aria-invalid={error ? true : undefined}
           className={campo}

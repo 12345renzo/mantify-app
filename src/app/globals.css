@@ -309,6 +309,17 @@ select:not([multiple]):not([size]) {
   padding-right: 2.5rem;
 }
 
+/* Fechas en el celular: iOS y Chrome les dan un ancho mínimo propio y se salían de su caja. */
+input:is([type="date"], [type="datetime-local"], [type="month"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 @layer components {
   .reticula {
     background-image:
