@@ -24,7 +24,12 @@ import {
   fechaDe,
   type FechaHora,
 } from "../domain/duracion";
-import { prepararImportacion, type ErrorFila } from "../domain/importacion";
+import {
+  COLUMNAS_PLANTILLA,
+  prepararImportacion,
+  type ErrorFila,
+} from "../domain/importacion";
+import { RESPONSABLES_DEMORA, RESPONSABLES_PARADA } from "../domain/responsables";
 import {
   horasRealesValidas,
   puedeCorregir,
@@ -593,6 +598,73 @@ export async function importarIntervenciones(
 }
 
 export type Archivo = { nombre: string; tipo: string; bytes: Uint8Array };
+
+// Formato para importar: hoja «Intervenciones» primero (es la que se lee), luego los equipos, motivos,
+// personal y áreas de la empresa para copiar sus valores tal cual, y las instrucciones.
+export async function plantillaImportacion(
+  actor: Actor | null,
+  repos: Pick<ReposIntervenciones, "trabajos" | "lector">,
+): Promise<Result<Archivo>> {
+  const c = await contexto(actor, "crear", repos, true, (id) =>
+    repos.lector.opciones(id),
+  );
+  if (!c.ok) return c;
+  const o = c.value.extra;
+  const demora = Object.values(RESPONSABLES_DEMORA);
+  const parada = Object.values(RESPONSABLES_PARADA);
+  return ok({
+    nombre: "plantilla-intervenciones.xlsx",
+    tipo: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    bytes: crearXlsx([
+      { nombre: "Intervenciones", filas: [COLUMNAS_PLANTILLA.map(([c]) => c)] },
+      {
+        nombre: "Equipos",
+        filas: [
+          ["EQUIPO", "CATEGORIA", "HOROMETRO_ACTUAL"],
+          ...o.equipos.map((e) => [e.codigo, e.categoria, e.horometro]),
+        ],
+      },
+      {
+        nombre: "Motivos",
+        filas: [
+          ["MOTIVO", "NOMBRE"],
+          ...o.motivos.map((m) => [m.codigo, m.nombre]),
+        ],
+      },
+      {
+        nombre: "Personal",
+        filas: [["RESPONSABLE"], ...o.personas.map((p) => [p.nombre])],
+      },
+      {
+        nombre: "Áreas",
+        filas: [
+          ["AREA_DEMORA", "AREA_PARADA"],
+          ...demora.map((d, i) => [d, parada[i] ?? null]),
+        ],
+      },
+      {
+        nombre: "Instrucciones",
+        filas: [
+          ["Columna", "Qué poner"],
+          ...COLUMNAS_PLANTILLA,
+          [],
+          [
+            "Cómo",
+            "Llena la hoja «Intervenciones» (una fila por intervención ya cerrada, sin cambiar la primera fila) y súbela en Registro de intervenciones → Importar Excel.",
+          ],
+          [
+            "Límite",
+            `Hasta ${LIMITES_IMPORTACION.filas} filas y 2 MB por archivo.`,
+          ],
+          [
+            "Nuevos",
+            "Si falta un equipo o motivo, créalo antes en Equipos o Catálogos.",
+          ],
+        ],
+      },
+    ]),
+  });
+}
 
 // PDF del día: las mismas filas que la tabla del reporte diario. El tope de filas lo pone la base (5000),
 // así la generación (síncrona, sin red) siempre termina en poco tiempo.

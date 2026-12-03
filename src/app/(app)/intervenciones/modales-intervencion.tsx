@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { LIMITES_IMPORTACION } from "@/modules/equipos/domain/importacion";
+import { COLUMNAS_PLANTILLA } from "@/modules/intervenciones/domain/importacion";
+import { IconoDescargar } from "@/shared/ui/iconos";
+import { Paso } from "../equipos/modal-importar";
 import { avisar } from "@/shared/ui/avisos";
 import { Campo } from "@/shared/ui/campo";
 import { boton, campo } from "@/shared/ui/estilos";
@@ -9,23 +12,6 @@ import { useModal } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
 import { useFormulario } from "@/shared/ui/use-formulario";
 import { importarAction, type EstadoImportacion } from "./actions";
-
-const COLUMNAS: [string, string][] = [
-  [
-    "ID_IMPORTACION",
-    "Opcional. Sin él se arma del contenido: importar el mismo archivo no duplica. También acepta el Excel de Google Forms (Respuestas de formulario).",
-  ],
-  ["EQUIPO", "Código de un equipo ya registrado."],
-  ["MOTIVO", "Código (MCI, PM1…) o nombre del motivo."],
-  ["INICIO · FIN", "Fecha y hora: 2026-11-19 08:30 o 19/11/2026 08:30."],
-  ["HOROMETRO_INICIO · HOROMETRO_FIN", "Números con punto decimal."],
-  ["DESCRIPCION", "Tarea realizada."],
-  ["RESPONSABLE", "Nombre y apellido, o el del externo."],
-  [
-    "AREA_DEMORA · AREA_PARADA",
-    "Opcionales. Responsable de la demora o de la parada (Mantenimiento, Logística, Proveedor…); otro texto queda como «Otros».",
-  ],
-];
 
 export function ModalImportar() {
   const router = useRouter();
@@ -149,33 +135,57 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
 
   return (
     <form {...f.form}>
-      <div className="flex flex-col gap-5 p-6">
-        <Campo
-          id="archivo"
-          label="Archivo .xlsx (máx. 2 MB, 1000 filas)"
-          error={f.errores.archivo ?? estado.error}
-        >
-          <input
+      <ol className="flex flex-col gap-5 p-6">
+        <Paso n={1} titulo="Descarga el formato">
+          <p className="mb-3 text-sm text-muted">
+            Un Excel con las columnas listas y, en otras hojas, los equipos,
+            motivos, personal y áreas de tu empresa para copiar sus valores.
+          </p>
+          <a
+            href="/api/intervenciones/plantilla"
+            download
+            className={`${boton.secundario} inline-flex`}
+          >
+            <IconoDescargar width={18} height={18} />
+            Descargar formato
+          </a>
+        </Paso>
+        <Paso n={2} titulo="Llena la hoja «Intervenciones»">
+          <p className="text-sm text-muted">
+            Una fila por intervención ya cerrada, sin cambiar la primera fila.
+            También acepta el Excel de Google Forms (Respuestas de formulario).
+          </p>
+          <details className="group mt-2 text-sm">
+            <summary className="cursor-pointer font-medium text-primary select-none">
+              Qué va en cada columna
+            </summary>
+            <dl className="mt-2 grid gap-x-4 gap-y-1.5 rounded-lg bg-surface-2 p-3 sm:grid-cols-[auto_1fr]">
+              {COLUMNAS_PLANTILLA.map(([col, ayuda]) => (
+                <div key={col} className="contents">
+                  <dt className="font-mono text-xs font-semibold">{col}</dt>
+                  <dd className="text-muted">{ayuda}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </Paso>
+        <Paso n={3} titulo="Súbelo">
+          <Campo
             id="archivo"
-            name="archivo"
-            type="file"
-            required
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className={`${campo} file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm file:font-medium`}
-          />
-        </Campo>
-        <div className="rounded-lg bg-surface-2 p-4 text-sm">
-          <p className="font-medium">Primera fila: encabezados. Columnas:</p>
-          <dl className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr]">
-            {COLUMNAS.map(([col, ayuda]) => (
-              <div key={col} className="contents">
-                <dt className="font-mono text-xs font-semibold">{col}</dt>
-                <dd className="text-muted">{ayuda}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
+            label="Archivo .xlsx (máx. 2 MB, 1000 filas)"
+            error={f.errores.archivo ?? estado.error}
+          >
+            <input
+              id="archivo"
+              name="archivo"
+              type="file"
+              required
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className={`${campo} file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:text-sm file:font-medium`}
+            />
+          </Campo>
+        </Paso>
+      </ol>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
         <button type="button" onClick={onCerrar} className={boton.secundario}>
           Cancelar

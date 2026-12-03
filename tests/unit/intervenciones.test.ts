@@ -46,7 +46,10 @@ import {
   duracionHoras,
   esFechaHora,
 } from "@/modules/intervenciones/domain/duracion";
-import { prepararImportacion } from "@/modules/intervenciones/domain/importacion";
+import {
+  COLUMNAS_PLANTILLA,
+  prepararImportacion,
+} from "@/modules/intervenciones/domain/importacion";
 import { rankingFallas } from "@/modules/intervenciones/domain/ranking-fallas";
 import {
   esPlanificado,
@@ -1271,5 +1274,22 @@ describe("importar el Excel de Google Forms", () => {
     const otra = prepararImportacion([enc, fila("MP1", "Revisar sello")], 10);
     expect(otra.ok && otra.validas[0].idImportacion).toBe(r.validas[0].idImportacion);
     expect(r.validas[0].idImportacion).not.toBe(r.validas[1].idImportacion);
+  });
+});
+
+describe("plantilla de importación de intervenciones", () => {
+  it("sus encabezados se leen tal cual al importar", () => {
+    const r = prepararImportacion(
+      [
+        COLUMNAS_PLANTILLA.map(([c]) => c),
+        ["X-1", "EX-01", "MCI", "2026-11-19 08:30", "2026-11-19 10:00", 100, 101.5, "Cambio de filtro", "Ana Pérez", "Logística", "Mantenimiento"],
+      ],
+      1000,
+    );
+    expect(r).toMatchObject({
+      ok: true,
+      errores: [],
+      validas: [{ idImportacion: "X-1", equipo: "EX-01", areaDemora: "Logística", areaParada: "Mantenimiento" }],
+    });
   });
 });

@@ -1,6 +1,27 @@
 import { HOROMETRO_MAX } from "@/modules/equipos/domain/horometro";
 import { duracionHoras, esFechaHora, type FechaHora } from "./duracion";
 
+// Encabezados de la plantilla (los reconoce ALIAS) y qué va en cada uno.
+export const COLUMNAS_PLANTILLA: [string, string][] = [
+  [
+    "ID_IMPORTACION",
+    "Opcional. Sin él se arma del contenido: importar el mismo archivo no duplica.",
+  ],
+  ["EQUIPO", "Obligatoria. Copia un código de la hoja «Equipos»."],
+  ["MOTIVO", "Obligatoria. Copia un código o nombre de la hoja «Motivos»."],
+  ["INICIO", "Obligatoria. Fecha y hora de parada: 2026-11-19 08:30 o 19/11/2026 08:30."],
+  ["FIN", "Obligatoria. Fecha y hora de salida, posterior al inicio y no futura."],
+  ["HOROMETRO_INICIO", "Obligatoria. Número con punto decimal (ej. 1500.5)."],
+  ["HOROMETRO_FIN", "Obligatoria. No menor que el de inicio."],
+  ["DESCRIPCION", "Obligatoria. Tarea realizada."],
+  [
+    "RESPONSABLE",
+    "Obligatoria. Nombre de la hoja «Personal» o el de un externo.",
+  ],
+  ["AREA_DEMORA", "Opcional. Copia un nombre de la hoja «Áreas», columna AREA_DEMORA."],
+  ["AREA_PARADA", "Opcional. Copia un nombre de la hoja «Áreas», columna AREA_PARADA."],
+];
+
 export type FilaIntervencion = {
   fila: number;
   idImportacion: string;

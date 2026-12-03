@@ -210,7 +210,7 @@ function Cifra({
   );
 }
 
-function Paso({
+export function Paso({
   n,
   titulo,
   children,
