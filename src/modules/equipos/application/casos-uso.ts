@@ -14,22 +14,17 @@ import type {
   EditarEquipoEntrada,
   LecturaEntrada,
   MovilizacionEntrada,
+  ConsultaEquipos,
 } from "./esquemas";
 import type {
   EquipoFila,
   EquiposRepositorio,
   FichaEquipo,
   LectorEquipos,
+  ListaEquipos,
 } from "./repositorios";
 
-// Solo letras, números, espacio y . _ / - : el texto va dentro de un filtro de PostgREST.
-export function sanearBusqueda(texto: string | undefined): string | null {
-  const t = (texto ?? "")
-    .replace(/[^\p{L}\p{N} ._/-]/gu, "")
-    .trim()
-    .slice(0, 40);
-  return t || null;
-}
+export { sanearBusqueda } from "./esquemas";
 
 // Activos e inactivos: la página filtra en el navegador.
 export async function listarEquipos(
@@ -37,6 +32,15 @@ export async function listarEquipos(
   repos: { lector: LectorEquipos },
 ): Promise<Result<EquipoFila[]>> {
   const r = await leerConPermiso(actor, "leer", "flota", repos.lector.listar());
+  return r.ok ? ok(r.value.datos) : r;
+}
+
+export async function listarEquiposPagina(
+  actor: ActorEntrada,
+  consulta: ConsultaEquipos,
+  repos: { lector: LectorEquipos },
+): Promise<Result<ListaEquipos>> {
+  const r = await leerConPermiso(actor, "leer", "flota", repos.lector.pagina(consulta));
   return r.ok ? ok(r.value.datos) : r;
 }
 

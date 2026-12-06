@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { exigirAccesoEnPagina } from "@/modules/acceso/infrastructure/sesion";
-import { listarEquipos } from "@/modules/equipos/application/casos-uso";
+import { listarEquiposPagina } from "@/modules/equipos/application/casos-uso";
+import { leerConsultaEquipos } from "@/modules/equipos/application/esquemas";
 import { reposEquipos } from "@/modules/equipos/infrastructure";
 import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
 import { puede } from "@/modules/identidad/domain/permisos";
@@ -34,24 +35,22 @@ export default function EquiposPage({ searchParams }: PageProps<"/equipos">) {
   );
 }
 
-const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function Contenido({
   searchParams,
 }: {
   searchParams: Promise<ParamsUrl>;
 }) {
-  const params = await searchParams;
-  // El acceso y la flota van a la vez; los botones (con sus opciones) cargan aparte.
-  // Toda la flota llega de una vez y entra a la caché de React Query: pestañas, búsqueda y páginas
-  // se filtran en el navegador, y al guardar solo se vuelve a pedir la lista (sin re-pintar la página).
+  // Lo que pide la URL, con el mismo Zod que el GET (un valor raro cae en su valor por defecto).
+  const consulta = leerConsultaEquipos(await searchParams);
+  // El acceso y solo esa página van a la vez; los botones (con sus opciones) cargan aparte.
+  // La página entra a la caché de React Query con la misma llave que usa la lista en el navegador.
   const acceso = exigirAccesoEnPagina({ accion: "leer", recurso: "flota" });
   const [, r] = await Promise.all([
     acceso,
-    reposEquipos().then((repos) => listarEquipos(acceso, repos)),
+    reposEquipos().then((repos) => listarEquiposPagina(acceso, consulta, repos)),
   ]);
   const cache = cacheServidor();
-  cache.setQueryData(equiposCache.lista().queryKey, valor(r));
+  cache.setQueryData(equiposCache.lista(consulta).queryKey, valor(r));
 
   return (
     <>
@@ -68,16 +67,7 @@ async function Contenido({
       />
       <section className={`${tarjeta} overflow-hidden`}>
         <Hidratar cache={cache}>
-          <ListaEquipos
-            inicial={{
-              vista:
-                uno(params.vista) === "inactivos" || uno(params.vista) === "todos"
-                  ? (uno(params.vista) as "inactivos" | "todos")
-                  : "activos",
-              q: uno(params.q) ?? "",
-              pagina: uno(params.pagina),
-            }}
-          />
+          <ListaEquipos inicial={consulta} />
         </Hidratar>
       </section>
     </>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { esFechaISO } from "@/shared/kernel/fechas";
+import { valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
 import {
   CODIGO_VALIDO,
   ESTADOS_OPERATIVOS,
@@ -88,3 +89,45 @@ export const movilizacionSchema = z.object({
   estado: z.enum(["MOVILIZADO", "DESMOVILIZADO"]),
 });
 export type MovilizacionEntrada = z.output<typeof movilizacionSchema>;
+
+// Solo letras, números, espacio y . _ / - : el texto va dentro de un filtro de PostgREST.
+export function sanearBusqueda(texto: string | undefined): string | null {
+  const t = (texto ?? "")
+    .replace(/[^\p{L}\p{N} ._/-]/gu, "")
+    .trim()
+    .slice(0, 40);
+  return t || null;
+}
+
+// Lista de equipos (tabla compartida): lo que pide la URL, la página y el GET. Un valor raro cae en su
+// valor por defecto, nunca en error (la URL se puede escribir a mano).
+export const ORDENES_EQUIPO = ["codigo", "horometro", "estado"] as const;
+export const consultaEquiposSchema = z.object({
+  vista: z.enum(["todos", "activos", "inactivos"]).catch("activos"),
+  q: z
+    .string()
+    .transform((v) => sanearBusqueda(v) ?? "")
+    .catch(""),
+  pagina: z.coerce.number().int().min(1).max(100_000).catch(1),
+  orden: z.enum(ORDENES_EQUIPO).catch("codigo"),
+  dir: z.enum(["asc", "desc"]).catch("asc"),
+  estado: campos.estadoOperativo.optional().catch(undefined),
+  categoria: z.uuid().optional().catch(undefined),
+});
+export type ConsultaEquipos = z.output<typeof consultaEquiposSchema>;
+
+export const leerConsultaEquipos = (fuente: ParamsUrl | URLSearchParams) =>
+  consultaEquiposSchema.parse(valoresUrl(fuente));
+
+// A la URL (y al GET) solo lo que no es el valor por defecto.
+export function consultaAParams(c: ConsultaEquipos): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (c.vista !== "activos") p.vista = c.vista;
+  if (c.q) p.q = c.q;
+  if (c.pagina !== 1) p.pagina = String(c.pagina);
+  if (c.orden !== "codigo") p.orden = c.orden;
+  if (c.dir !== "asc") p.dir = c.dir;
+  if (c.estado) p.estado = c.estado;
+  if (c.categoria) p.categoria = c.categoria;
+  return p;
+}

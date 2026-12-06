@@ -106,3 +106,66 @@ test("crear, lectura y edición se ven sin re-pintar la página; al salir el GET
   expect(r.status()).toBe(401);
   expect(await r.text()).toBe("");
 });
+
+test("tabla: paginar, ordenar, filtrar y buscar los resuelve la base; la URL se comparte", async ({
+  page,
+}) => {
+  await entrar(page);
+  await page.goto("/equipos?vista=todos");
+  await page.waitForLoadState("networkidle");
+  const filas = page.locator("tbody tr");
+  // Tras cada cambio la URL cambia al instante; las filas, cuando llega la página (antes: atenuadas).
+  const listo = () =>
+    expect(page.locator("[data-resultados]")).toHaveAttribute("aria-busy", "false");
+  await expect(filas).toHaveCount(10);
+  await expect(page.getByText(/^1–10 de \d+$/)).toBeVisible();
+
+  const v = vigilar(page);
+  // Página 2: solo un GET de esa página.
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByText(/^11–\d+ de \d+$/)).toBeVisible();
+  await expect(page).toHaveURL(/pagina=2/);
+  await listo();
+
+  // Ordenar por horómetro (de mayor a menor primero) vuelve a la página 1.
+  await page.getByRole("button", { name: "Horómetro" }).click();
+  await expect(page.locator('th[aria-sort="descending"]')).toContainText("Horómetro");
+  await expect(page).toHaveURL(/orden=horometro&dir=desc|dir=desc.*orden=horometro/);
+  await expect(page).not.toHaveURL(/pagina=/);
+  await listo();
+  await expect(page.getByText(/^1–10 de \d+$/)).toBeVisible();
+  const horas = (await filas.locator("td:nth-child(5)").allTextContents()).map((t) =>
+    Number(t.replace(/[^\d.]/g, "")),
+  );
+  expect(horas).toEqual([...horas].sort((a, b) => b - a));
+
+  // Filtro propio: estado operativo.
+  await page.getByLabel("Estado operativo").selectOption("OPERATIVO");
+  await expect(page).toHaveURL(/estado=OPERATIVO/);
+  await listo();
+  for (const t of await filas.locator("td:nth-child(6)").allTextContents()) {
+    expect(t).toBe("Operativo");
+  }
+
+  // Búsqueda (espera a que se deje de escribir).
+  await page.getByLabel("Buscar equipo").fill("E2E-Q");
+  await expect(page).toHaveURL(/q=E2E-Q/);
+  await listo();
+  for (const t of await filas.locator("td:first-child").allTextContents()) {
+    expect(t).toContain("E2E-Q");
+  }
+  v.parar();
+  expect(v.rsc).toEqual([]);
+  expect(v.api.filter((u) => new URL(u).pathname === "/api/equipos").length).toBeGreaterThan(0);
+
+  // La URL se comparte: otra pestaña ve lo mismo (la arma el servidor).
+  const url = page.url();
+  const primeras = await filas.locator("td:first-child").allTextContents();
+  const otra = await page.context().newPage();
+  await otra.goto(url);
+  await expect(otra.locator("tbody tr")).toHaveCount(primeras.length);
+  expect(await otra.locator("tbody tr td:first-child").allTextContents()).toEqual(primeras);
+  await expect(otra.getByLabel("Estado operativo")).toHaveValue("OPERATIVO");
+  await expect(otra.getByLabel("Buscar equipo")).toHaveValue("E2E-Q");
+  await otra.close();
+});

@@ -36,6 +36,7 @@ export function Paginacion({
   paginas,
   total,
   alCambiar,
+  porPagina = POR_PAGINA,
 }: {
   param: string;
   params: ParamsUrl;
@@ -43,6 +44,7 @@ export function Paginacion({
   paginas: number;
   total: number;
   alCambiar?: (pagina: number) => void;
+  porPagina?: number;
 }) {
   if (paginas <= 1) return null;
   const href = (n: number) => {
@@ -54,8 +56,8 @@ export function Paginacion({
     if (n > 1) qs.set(param, String(n));
     return `?${qs.toString()}`;
   };
-  const desde = (pagina - 1) * POR_PAGINA + 1;
-  const hasta = Math.min(pagina * POR_PAGINA, total);
+  const desde = (pagina - 1) * porPagina + 1;
+  const hasta = Math.min(pagina * porPagina, total);
   const enlace =
     "rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium transition-colors hover:bg-surface-2";
   const apagado = `${enlace} pointer-events-none opacity-50`;

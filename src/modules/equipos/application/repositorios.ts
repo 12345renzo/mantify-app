@@ -1,4 +1,5 @@
 import type { FechaISO } from "@/shared/kernel/fechas";
+import type { Pagina } from "@/shared/kernel/pagina";
 import type { Result } from "@/shared/kernel/result";
 import type {
   EstadoMovilizacion,
@@ -6,7 +7,7 @@ import type {
   OrigenLectura,
 } from "../domain/equipo";
 import type { FilaImportada } from "../domain/importacion";
-import type { DatosEquipo } from "./esquemas";
+import type { ConsultaEquipos, DatosEquipo } from "./esquemas";
 
 export type EquipoFila = {
   id: string;
@@ -20,6 +21,11 @@ export type EquipoFila = {
   estadoMovilizacion: EstadoMovilizacion;
   horometroActual: number;
   horometroActualEn: string | null;
+};
+
+// Una página de la lista + las categorías de la empresa (para el filtro; llegan en el mismo viaje).
+export type ListaEquipos = Pagina<EquipoFila> & {
+  categorias: { id: string; nombre: string }[];
 };
 
 export type EquipoDetalle = EquipoFila & {
@@ -61,6 +67,8 @@ export type EquipoParaLectura = {
 export interface LectorEquipos {
   // Todos los no eliminados de la empresa del usuario (RLS), activos e inactivos.
   listar(): Promise<EquipoFila[]>;
+  // Solo la página pedida, filtrada y ordenada en la base (RLS: su empresa).
+  pagina(consulta: ConsultaEquipos): Promise<ListaEquipos>;
   obtener(id: string): Promise<EquipoDetalle | null>;
   lecturas(equipoId: string): Promise<Lectura[]>;
 }

@@ -2,17 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   crearEquipo,
   editarEquipo,
+  listarEquiposPagina,
   registrarLectura,
   sanearBusqueda,
   cambiarMovilizacion,
 } from "@/modules/equipos/application/casos-uso";
 import {
+  consultaAParams,
   crearEquipoSchema,
   lecturaSchema,
+  leerConsultaEquipos,
 } from "@/modules/equipos/application/esquemas";
 import type {
   EquipoParaLectura,
   EquiposRepositorio,
+  LectorEquipos,
 } from "@/modules/equipos/application/repositorios";
 import { normalizarCodigo } from "@/modules/equipos/domain/equipo";
 import {
@@ -305,5 +309,67 @@ describe("casos de uso de equipos", () => {
     expect(
       (await registrarLectura(Promise.resolve(actor("PLANIFICADOR")), lectura, f, AHORA)).ok,
     ).toBe(true);
+  });
+});
+
+describe("consulta de la lista (tabla compartida)", () => {
+  const POR_DEFECTO = {
+    vista: "activos",
+    q: "",
+    pagina: 1,
+    orden: "codigo",
+    dir: "asc",
+    estado: undefined,
+    categoria: undefined,
+  };
+
+  it("sin parámetros o con valores raros cae en los valores por defecto, nunca en error", () => {
+    expect(leerConsultaEquipos({})).toEqual(POR_DEFECTO);
+    expect(
+      leerConsultaEquipos({
+        vista: "borrados",
+        pagina: "abc",
+        orden: "id; drop",
+        dir: "arriba",
+        estado: "ROTO",
+        categoria: "no-uuid",
+      }),
+    ).toEqual(POR_DEFECTO);
+    expect(leerConsultaEquipos({ pagina: "0" }).pagina).toBe(1);
+    expect(leerConsultaEquipos({ pagina: ["4", "9"] }).pagina).toBe(4);
+  });
+
+  it("la búsqueda llega saneada (va dentro del or() de PostgREST)", () => {
+    expect(leerConsultaEquipos({ q: " cat,codigo.eq.x)% " }).q).toBe("catcodigo.eq.x");
+    expect(leerConsultaEquipos({ q: "x".repeat(60) }).q).toHaveLength(40);
+  });
+
+  it("ida y vuelta por la URL: solo lo que no es por defecto, y vuelve igual", () => {
+    const c = leerConsultaEquipos({
+      vista: "inactivos",
+      q: "CAT",
+      pagina: "2",
+      orden: "horometro",
+      dir: "desc",
+      estado: "INOPERATIVO",
+      categoria: EQ,
+    });
+    expect(leerConsultaEquipos(consultaAParams(c))).toEqual(c);
+    expect(consultaAParams(leerConsultaEquipos({}))).toEqual({});
+  });
+
+  it("listarEquiposPagina: sin sesión, sin empresa o sin permiso (técnico) no devuelve datos", async () => {
+    const lector = {
+      pagina: async () => ({ filas: [{ id: EQ }], total: 1, pagina: 1, categorias: [] }),
+    } as unknown as LectorEquipos;
+    const c = leerConsultaEquipos({});
+    const sin = await listarEquiposPagina(null, c, { lector });
+    expect(!sin.ok && sin.error.code).toBe("UNAUTHENTICATED");
+    const sa = await listarEquiposPagina(actor("SUPERADMIN", null), c, { lector });
+    expect(sa.ok).toBe(false);
+    const tec = await listarEquiposPagina(actor("TECNICO"), c, { lector });
+    expect(!tec.ok && tec.error.code).toBe("FORBIDDEN");
+    const ok_ = await listarEquiposPagina(actor("PLANIFICADOR"), c, { lector });
+    expect(ok_.ok && ok_.value.total).toBe(1);
   });
 });

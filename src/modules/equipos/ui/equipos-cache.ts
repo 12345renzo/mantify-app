@@ -1,8 +1,9 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { leerJson } from "@/shared/query/leer-json";
+import { consultaAParams, type ConsultaEquipos } from "../application/esquemas";
 import type {
-  EquipoFila,
   FichaEquipo,
+  ListaEquipos,
   OpcionesEquipo,
 } from "../application/repositorios";
 
@@ -10,10 +11,16 @@ import type {
 // Todas cuelgan de ["equipos"]: tras cualquier escritura de equipos se invalida `equiposCache.todo`.
 export const equiposCache = {
   todo: ["equipos"] as const,
-  lista: () =>
+  // Una llave por consulta (filtros, búsqueda, orden y página): volver a una ya vista sale de la caché.
+  // Mientras llega otra, se sigue viendo la anterior (keepPreviousData).
+  lista: (consulta: ConsultaEquipos) =>
     queryOptions({
-      queryKey: ["equipos", "lista"] as const,
-      queryFn: () => leerJson<EquipoFila[]>("/api/equipos"),
+      queryKey: ["equipos", "lista", consulta] as const,
+      queryFn: () =>
+        leerJson<ListaEquipos>(
+          `/api/equipos?${new URLSearchParams(consultaAParams(consulta))}`,
+        ),
+      placeholderData: keepPreviousData,
     }),
   ficha: (id: string) =>
     queryOptions({

@@ -23,6 +23,8 @@ const actor = (rol: string, extra: Partial<Actor> = {}): Actor => ({
 // así se prueba que el GET no los deja salir).
 const sesion = { actor: null as Actor | null };
 const FILAS = [{ id: ID, codigo: "SECRETO-01" }];
+const PAGINA = { filas: FILAS, total: 1, pagina: 1, categorias: [] };
+let pedida: unknown = null;
 let fichaDb: unknown = { equipo: { id: ID, codigo: "SECRETO-01" } };
 vi.mock("@/modules/acceso/infrastructure/sesion", () => ({
   obtenerActor: async () => sesion.actor,
@@ -31,6 +33,10 @@ vi.mock("@/modules/equipos/infrastructure", () => ({
   reposEquipos: async () => ({
     lector: {
       listar: async () => FILAS,
+      pagina: async (c: unknown) => {
+        pedida = c;
+        return PAGINA;
+      },
       obtener: async () => (fichaDb as { equipo: unknown } | null)?.equipo ?? null,
       lecturas: async () => [],
     },
@@ -45,6 +51,7 @@ vi.mock("@/modules/catalogos/infrastructure", () => ({
 }));
 
 const { equiposCache } = await import("@/modules/equipos/ui/equipos-cache");
+const { leerConsultaEquipos } = await import("@/modules/equipos/application/esquemas");
 const { leerJson, ErrorHttp } = await import("@/shared/query/leer-json");
 const { responderJson } = await import("@/app/api/responder");
 const lista = await import("@/app/api/equipos/route");
@@ -55,12 +62,17 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
 
 describe("equiposCache", () => {
   it("todas las llaves cuelgan de ['equipos'] (una invalidación las refresca todas) y no se pisan", () => {
-    const llaves = [equiposCache.lista(), equiposCache.ficha(ID), equiposCache.opciones()].map(
+    const base = leerConsultaEquipos({});
+    const llaves = [equiposCache.lista(base), equiposCache.ficha(ID), equiposCache.opciones()].map(
       (o) => o.queryKey,
     );
     for (const k of llaves) expect(k.slice(0, 1)).toEqual([...equiposCache.todo]);
     expect(new Set(llaves.map((k) => JSON.stringify(k))).size).toBe(3);
     expect(equiposCache.ficha("a").queryKey).not.toEqual(equiposCache.ficha("b").queryKey);
+    // Cada consulta (filtros, orden, página) es su propia llave.
+    expect(equiposCache.lista({ ...base, pagina: 2 }).queryKey).not.toEqual(
+      equiposCache.lista(base).queryKey,
+    );
   });
 });
 
@@ -90,10 +102,21 @@ describe("GET de Equipos", () => {
     fichaDb = { equipo: { id: ID, codigo: "SECRETO-01" } };
   });
 
-  it("lista: con acceso devuelve la flota", async () => {
-    const r = await lista.GET();
+  it("lista: con acceso devuelve solo la página pedida, con la consulta ya validada", async () => {
+    const r = await lista.GET(
+      new Request("http://x/api/equipos?vista=todos&pagina=3&orden=horometro&dir=desc&q=a,b)&estado=NADA"),
+    );
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual(FILAS);
+    expect(await r.json()).toEqual(PAGINA);
+    expect(pedida).toEqual({
+      vista: "todos",
+      q: "ab",
+      pagina: 3,
+      orden: "horometro",
+      dir: "desc",
+      estado: undefined,
+      categoria: undefined,
+    });
   });
 
   it.each([
@@ -102,7 +125,7 @@ describe("GET de Equipos", () => {
     ["superadmin (sin empresa)", actor("SUPERADMIN"), 403],
   ])("lista: %s → %i y ningún dato", async (_, a, estado) => {
     sesion.actor = a;
-    const r = await lista.GET();
+    const r = await lista.GET(new Request("http://x/api/equipos"));
     expect(r.status).toBe(estado);
     expect(await r.text()).not.toContain("SECRETO");
   });

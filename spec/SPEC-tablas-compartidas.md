@@ -1,6 +1,6 @@
 # Spec: tablas-compartidas — V1 (piloto Equipos)
 
-Status: proposed
+Status: implemented (2026-12-06, sin commit)
 
 ## Objective
 
@@ -106,12 +106,46 @@ tests/unit/tabla-*.test.ts, tests/unit/equipos.test.ts, tests/e2e/equipos.spec.t
 - Ordenar por categoría o ubicación (columna de otra tabla: necesita vista o RPC en la base).
 - Columnas ocultables, exportar desde la tabla, selección múltiple.
 
-## Open Questions
+## Decisiones del usuario (2026-12-06)
 
-1. **Tamaño de página:** hoy es 5 en toda la app (`POR_PAGINA`). ¿Equipos sigue en 5, o 10/20?
-   Recomiendo **10 fijo** para la tabla compartida.
-2. **Filtros propios extra:** ¿agrego selectores de **estado operativo** y **categoría** además de las
-   pestañas de flota? Recomiendo sí (son columnas de `equipos`, filtro exacto, sin costo extra).
-3. **Orden:** ¿basta con código, horómetro y estado operativo (lo que vive en `equipos`)?
-4. **Versión de TanStack Table:** la última estable es la 9.3.1 (pide React ≥ 18). Propongo usar la 9 y
-   leer su documentación en `node_modules` antes de escribir código; si su API no encaja, la 8.
+10 por página; filtros de estado operativo y categoría; orden por código, horómetro y estado operativo;
+`@tanstack/react-table` 9.3.1.
+
+## Resultado (2026-12-06)
+
+- **Compartido:** `src/shared/ui/tabla/tabla-datos.tsx` (`TablaDatos`, `useTablaManual`, `columnasDe`,
+  `funcionesTabla` = solo `rowSortingFeature` en modo manual) y `use-consulta-url.ts` (consulta ↔ URL,
+  cada cambio pasa por el Zod de la tabla; búsqueda con espera de 300 ms). `src/shared/kernel/pagina.ts`
+  (`POR_PAGINA_TABLA = 10`, `Pagina<T>`, `valoresUrl`). `Paginacion` acepta `porPagina`.
+  En el celular `TablaDatos` pone un selector «Ordenar por» (no hay encabezados).
+- **Equipos:** `consultaEquiposSchema` / `leerConsultaEquipos` / `consultaAParams` (esquemas.ts; ahí se movió
+  `sanearBusqueda`, que se sigue exportando desde casos-uso). `listarEquiposPagina` con `leerConsultaEquipos`.
+  Repositorio `pagina()`: filtros + orden + `range` + `count: "exact"` en una consulta, en paralelo con los
+  nombres (que también dan las categorías del filtro). Página pedida más allá del final → la última (solo
+  ahí hay más viajes). `columnas-equipos.tsx` (columnas, píldoras de estado y tarjeta móvil).
+- `listar()` completo (con `limit(1000)`) queda solo para el Excel de reportes.
+
+### Medición (app compilada, Firefox, planificador; promedio de 3 tras calentar)
+
+| Acción | Antes | Después |
+|---|---|---|
+| Cargar `/equipos` | 596 ms (toda la flota) | 618 ms (solo 10 filas) |
+| Cambiar de página | instantáneo (en el navegador) | 369 ms |
+| Ordenar | — (no había) | 367 ms |
+| Filtrar (estado) | — (no había) | 299 ms |
+| Buscar (tras la espera de 300 ms) | instantáneo | 320 ms |
+| Volver de la ficha a la lista | 879 ms | 377–876 ms |
+
+Cambiar de página o buscar ahora cuesta un viaje (antes era en el navegador, pero traía toda la flota de
+una vez); a cambio, la carga no crece con el tamaño de la flota. Volver a una página ya vista (< 30 s) sale
+de la caché.
+
+### Pruebas
+
+tsc, eslint, build limpios; vitest 1202/1202 (schema: valores raros → defaults, búsqueda saneada, ida y
+vuelta por la URL; `listarEquiposPagina` sin sesión / superadmin / técnico no devuelve datos; GET pasa la
+consulta validada). e2e Firefox (2/2): el de cache-cliente y uno nuevo de la tabla (paginar, ordenar,
+filtrar, buscar sin peticiones RSC; la URL abierta en otra pestaña muestra lo mismo). 375 px sin desborde.
+**Safari/WebKit no se probó:** Playwright WebKit no arranca en esta máquina (faltan librerías del sistema,
+`playwright install-deps` pide sudo). Los `<select>` nuevos usan `defaultValue` + `onChange` y no están en
+un `<dialog>`.

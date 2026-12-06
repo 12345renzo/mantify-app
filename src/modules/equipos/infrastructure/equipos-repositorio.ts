@@ -1,5 +1,6 @@
 import "server-only";
 import { DomainError } from "@/shared/kernel/errors";
+import { POR_PAGINA_TABLA, paginasDe } from "@/shared/kernel/pagina";
 import { err, ok } from "@/shared/kernel/result";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { Database } from "@/shared/supabase/database.types";
@@ -9,7 +10,10 @@ import type {
   EstadoOperativo,
   OrigenLectura,
 } from "../domain/equipo";
-import type { DatosEquipo } from "../application/esquemas";
+import type {
+  ConsultaEquipos,
+  DatosEquipo,
+} from "../application/esquemas";
 import type {
   EquipoFila,
   EquiposRepositorio,
@@ -18,6 +22,34 @@ import type {
 } from "../application/repositorios";
 
 type FilaEquipo = Database["public"]["Tables"]["equipos"]["Row"];
+
+const COLUMNA_ORDEN = {
+  codigo: "codigo",
+  horometro: "horometro_actual",
+  estado: "estado_operativo",
+} as const;
+
+// Filtros, orden y rango de una página de la lista, en una sola consulta (con el total).
+function consultaPagina(db: SupabaseServidor, c: ConsultaEquipos, pagina: number) {
+  let q = db
+    .from("equipos")
+    .select("*", { count: "exact" })
+    .is("eliminado_en", null);
+  if (c.vista === "activos") q = q.neq("estado_movilizacion", "DESMOVILIZADO");
+  if (c.vista === "inactivos") q = q.eq("estado_movilizacion", "DESMOVILIZADO");
+  if (c.estado) q = q.eq("estado_operativo", c.estado);
+  if (c.categoria) q = q.eq("categoria_id", c.categoria);
+  // c.q ya viene sin comas, paréntesis ni comodines (sanearBusqueda en el schema).
+  if (c.q) {
+    const t = `%${c.q}%`;
+    q = q.or(`codigo.ilike.${t},marca.ilike.${t},modelo.ilike.${t}`);
+  }
+  const desde = (pagina - 1) * POR_PAGINA_TABLA;
+  return q
+    .order(COLUMNA_ORDEN[c.orden], { ascending: c.dir === "asc" })
+    .order("codigo")
+    .range(desde, desde + POR_PAGINA_TABLA - 1);
+}
 
 // Un viaje: convierte el texto de categoría/ubicación en sus ids (las crea si no existen).
 async function columnas(db: SupabaseServidor, d: DatosEquipo) {
@@ -80,7 +112,7 @@ function aFila(
 export function crearLectorEquipos(db: SupabaseServidor): LectorEquipos {
   return {
     async listar() {
-      // shortcut: hasta 1000 equipos, filtrados y paginados en el navegador; paginar en la base si una flota pasa de eso.
+      // Solo para el Excel de reportes (la lista usa pagina()). shortcut: hasta 1000 equipos; exportar por lotes si una flota pasa de eso.
       const [{ data, error }, n] = await Promise.all([
         db
           .from("equipos")
@@ -92,6 +124,33 @@ export function crearLectorEquipos(db: SupabaseServidor): LectorEquipos {
       ]);
       if (error) throw aDomainError(error);
       return data.map((f) => aFila(f, n));
+    },
+
+    async pagina(c) {
+      // Los nombres (y las categorías del filtro) van a la vez que la página: un viaje.
+      const [primera, n] = await Promise.all([
+        consultaPagina(db, c, c.pagina),
+        nombres(db),
+      ]);
+      let { data, error, count } = primera;
+      let pagina = c.pagina;
+      // Pedida más allá del final (URL vieja, o tras borrar/filtrar): se sirve la última que existe, con
+      // los mismos filtros. Solo en este caso hay más viajes.
+      if (pagina > 1 && (error?.code === "PGRST103" || data?.length === 0)) {
+        const total = count ?? (await consultaPagina(db, c, 1)).count ?? 0;
+        pagina = paginasDe(total);
+        ({ data, error, count } = await consultaPagina(db, c, pagina));
+      }
+      if (error) throw aDomainError(error);
+      const categorias = [...n.categoria.values()]
+        .map((x) => ({ id: x.id, nombre: x.nombre }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+      return {
+        filas: (data ?? []).map((f) => aFila(f, n)),
+        total: count ?? 0,
+        pagina,
+        categorias,
+      };
     },
 
     async obtener(id) {
