@@ -206,11 +206,10 @@ export function crearLectorIntervenciones(
       }));
     },
 
-    async motivo(empresaId, id) {
+    async motivo(id) {
       const { data: m } = await db
         .from("motivos_parada")
         .select("id, codigo, nombre, es_planificado")
-        .eq("empresa_id", empresaId)
         .eq("id", id)
         .eq("activo", true)
         .maybeSingle();
@@ -350,7 +349,7 @@ export function crearLectorIntervenciones(
       return { motivos, sistemas };
     },
 
-    async opciones(empresaId) {
+    async opciones() {
       const [
         equipos,
         motivos,
@@ -365,7 +364,6 @@ export function crearLectorIntervenciones(
         db
           .from("motivos_parada")
           .select("id, codigo, nombre, es_planificado")
-          .eq("empresa_id", empresaId)
           .eq("activo", true)
           .order("codigo")
           .then(lista),
@@ -373,7 +371,6 @@ export function crearLectorIntervenciones(
         db
           .from("ubicaciones")
           .select("id, nombre, tipo")
-          .eq("empresa_id", empresaId)
           .eq("activo", true)
           .in("tipo", ["LUGAR", "FRENTE"])
           .order("orden")
@@ -382,7 +379,6 @@ export function crearLectorIntervenciones(
         db
           .from("sistemas_mantenimiento")
           .select("id, nombre")
-          .eq("empresa_id", empresaId)
           .eq("activo", true)
           .order("orden")
           .order("nombre")
@@ -391,14 +387,12 @@ export function crearLectorIntervenciones(
         db
           .from("tipos_grasa")
           .select("id, nombre")
-          .eq("empresa_id", empresaId)
           .eq("activo", true)
           .order("nombre")
           .then(lista),
         db
           .from("empresas")
           .select("nombre")
-          .eq("id", empresaId)
           .maybeSingle()
           .then((r) => r.data?.nombre ?? ""),
       ]);

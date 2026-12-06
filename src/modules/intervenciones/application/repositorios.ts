@@ -186,9 +186,10 @@ export interface LectorIntervenciones {
   ranking(periodo: { desde: FechaISO; hasta: FechaISO }): Promise<IntervencionRanking[]>;
   // urls=false: sin enlaces firmados de fotos y firmas (las acciones no los muestran; ahorra un viaje).
   obtener(id: string, urls?: boolean): Promise<IntervencionDetalle | null>;
-  opciones(empresaId: string): Promise<OpcionesIntervencion>;
+  // Solo la empresa del usuario: la filtra RLS.
+  opciones(): Promise<OpcionesIntervencion>;
   // Un motivo activo de la empresa (validar al guardar sin cargar todas las opciones).
-  motivo(empresaId: string, id: string): Promise<OpcionesIntervencion["motivos"][number] | null>;
+  motivo(id: string): Promise<OpcionesIntervencion["motivos"][number] | null>;
   nombreEmpresa(empresaId: string): Promise<string>;
   // Casillas de 8 y 9 del PDF: motivos y sistemas activos de la empresa.
   catalogosPdf(empresaId: string): Promise<CatalogosF40>;

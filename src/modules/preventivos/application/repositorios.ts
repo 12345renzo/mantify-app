@@ -87,7 +87,8 @@ export type ResultadoImportacion =
 
 export interface LectorPreventivos {
   // Todos los vigentes de la empresa; la página filtra por vista.
-  listar(empresaId: string): Promise<PreventivoFila[]>;
+  // Solo la empresa del usuario: la filtra RLS.
+  listar(): Promise<PreventivoFila[]>;
   // null si no existe o es de otra empresa (RLS).
   obtener(id: string): Promise<PreventivoDetalle | null>;
   opciones(empresaId: string): Promise<OpcionesPreventivo>;

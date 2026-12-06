@@ -1,4 +1,8 @@
-import { exigirPermiso } from "@/modules/identidad/application/acceso";
+import {
+  exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
+} from "@/modules/identidad/application/acceso";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
 import { hoyEn } from "@/shared/kernel/fechas";
@@ -24,19 +28,22 @@ import type {
 
 const invalido = (motivo: string) => err(new DomainError("VALIDATION", motivo));
 
-async function contexto(
-  actor: Actor | null,
+// Acceso, empresa (por RLS, sin esperar su id) y lo que pida `cargar`, todo a la vez.
+async function contexto<T = undefined>(
+  actor: ActorEntrada,
   accion: "leer" | "crear" | "editar",
   repos: Pick<ReposEngrase, "lector">,
+  cargar?: Promise<T>,
 ) {
-  const permiso = exigirPermiso(actor, accion, "engrase");
-  if (!permiso.ok) return permiso;
-  const empresaId = permiso.value.empresaId;
-  if (!empresaId) {
-    return err(new DomainError("FORBIDDEN", "usuario sin empresa"));
-  }
-  const empresa = await repos.lector.empresa(empresaId);
-  return ok({ actor: permiso.value, empresaId, empresa });
+  const r = await leerConPermiso(
+    actor,
+    accion,
+    "engrase",
+    Promise.all([repos.lector.empresa(null), cargar]),
+  );
+  if (!r.ok) return r;
+  const [empresa, extra] = r.value.datos;
+  return ok({ actor: r.value.actor, empresaId: r.value.empresaId, empresa, extra: extra as T });
 }
 
 function armarFilas(
@@ -65,20 +72,25 @@ function armarFilas(
 
 // El estado no se guarda: se calcula al leer con el "hoy" de la empresa.
 export async function listarEngrase(
-  actor: Actor | null,
+  actor: ActorEntrada,
   repos: ReposEngrase,
   ahora: Date = new Date(),
 ): Promise<Result<ListadoEngrase>> {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    Promise.all([
+      repos.lector.equipos(),
+      repos.lector.puntos(),
+      repos.lector.plantillas(),
+      repos.lector.grasas(),
+    ]),
+  );
   if (!c.ok) return c;
   const { empresa } = c.value;
   const hoy = hoyEn(empresa.zonaHoraria, ahora);
-  const [equipos, propios, plantillas, grasas] = await Promise.all([
-    repos.lector.equipos(),
-    repos.lector.puntos(),
-    repos.lector.plantillas(),
-    repos.lector.grasas(),
-  ]);
+  const [equipos, propios, plantillas, grasas] = c.value.extra;
   const filas = armarFilas(equipos, propios, plantillas, empresa, hoy);
   return ok({
     filas: ordenarPorEstado(filas),
@@ -89,24 +101,29 @@ export async function listarEngrase(
 }
 
 export async function verEngrase(
-  actor: Actor | null,
+  actor: ActorEntrada,
   equipoId: string,
   repos: ReposEngrase,
   ahora: Date = new Date(),
 ): Promise<
   Result<ListadoEngrase & { fila: FilaEngrase; registros: RegistroEngrase[] }>
 > {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    Promise.all([
+      repos.lector.equipos(equipoId),
+      repos.lector.puntos(equipoId),
+      repos.lector.plantillas(),
+      repos.lector.grasas(),
+      repos.lector.registros(equipoId),
+    ]),
+  );
   if (!c.ok) return c;
   const { empresa } = c.value;
   const hoy = hoyEn(empresa.zonaHoraria, ahora);
-  const [equipos, propios, plantillas, grasas, registros] = await Promise.all([
-    repos.lector.equipos(equipoId),
-    repos.lector.puntos(equipoId),
-    repos.lector.plantillas(),
-    repos.lector.grasas(),
-    repos.lector.registros(equipoId),
-  ]);
+  const [equipos, propios, plantillas, grasas, registros] = c.value.extra;
   const [fila] = armarFilas(equipos, propios, plantillas, empresa, hoy);
   if (!fila) return err(new DomainError("NOT_FOUND", "equipo no existe"));
   return ok({

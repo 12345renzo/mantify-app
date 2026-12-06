@@ -74,11 +74,15 @@ function Dato({
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "neumaticos",
   });
-  const r = await verNeumatico(actor, id, await reposNeumaticos());
+  const [actor, r] = await Promise.all([
+    acceso,
+    reposNeumaticos().then((repos) => verNeumatico(acceso, id, repos)),
+  ]);
   if (!r.ok) {
     if (r.error.code === "NOT_FOUND") notFound();
     throw r.error;

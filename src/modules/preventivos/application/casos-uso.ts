@@ -1,6 +1,8 @@
 import {
   empresaDeTrabajo,
   exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import {
   crearBacklog,
@@ -42,32 +44,34 @@ const noEncontrado = () =>
   err(new DomainError("NOT_FOUND", "preventivo no existe"));
 
 // Permiso del módulo de trabajos (mismos roles) y, si se pide, ser de planificación.
-async function contexto(
-  actor: Actor | null,
+// Acceso, empresa (por RLS, sin esperar su id) y lo que pida `cargar`, todo a la vez.
+async function contexto<T = undefined>(
+  actor: ActorEntrada,
   accion: "leer" | "crear" | "editar",
   repos: Pick<ReposPreventivos, "trabajos">,
   soloPlanificacion = false,
+  cargar?: Promise<T>,
 ) {
-  const permiso = exigirPermiso(actor, accion, "trabajos");
-  if (!permiso.ok) return permiso;
-  if (soloPlanificacion && !programa(permiso.value.rol)) {
+  const r = await leerConPermiso(
+    actor,
+    accion,
+    "trabajos",
+    Promise.all([repos.trabajos.lector.empresa(null), cargar]),
+  );
+  if (!r.ok) return r;
+  if (soloPlanificacion && !programa(r.value.actor.rol)) {
     return err(new DomainError("FORBIDDEN", "solo planificación"));
   }
-  const empresaId = empresaDeTrabajo(permiso.value, null);
-  if (!empresaId.ok) return empresaId;
-  const empresa = await repos.trabajos.lector.empresa(empresaId.value);
-  return ok({ actor: permiso.value, empresaId: empresaId.value, empresa });
+  const [empresa, extra] = r.value.datos;
+  return ok({ actor: r.value.actor, empresaId: r.value.empresaId, empresa, extra: extra as T });
 }
 
 export async function listarPreventivos(
-  actor: Actor | null,
+  actor: ActorEntrada,
   repos: { lector: LectorPreventivos },
 ): Promise<Result<PreventivoFila[]>> {
-  const permiso = exigirPermiso(actor, "leer", "trabajos");
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-  return ok(await repos.lector.listar(empresa.value));
+  const r = await leerConPermiso(actor, "leer", "trabajos", repos.lector.listar());
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 export async function opcionesPreventivo(
@@ -99,18 +103,21 @@ export type VistaPreventivo = {
 };
 
 export async function verPreventivo(
-  actor: Actor | null,
+  actor: ActorEntrada,
   id: string,
   repos: ReposPreventivos,
   ahora: Date = new Date(),
 ): Promise<Result<VistaPreventivo | null>> {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    false,
+    Promise.all([repos.lector.obtener(id), repos.trabajos.lector.miFirma()]),
+  );
   if (!c.ok) return c;
   const a = c.value.actor;
-  const [p, firma] = await Promise.all([
-    repos.lector.obtener(id),
-    repos.trabajos.lector.miFirma(),
-  ]);
+  const [p, firma] = c.value.extra;
   if (!p) return ok(null);
   const escribe = exigirPermiso(a, "editar", "trabajos").ok;
   const recurrente = p.cadaDias !== null || p.cadaHoras !== null;

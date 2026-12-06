@@ -1,6 +1,8 @@
 import {
   empresaDeTrabajo,
   exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
@@ -47,17 +49,15 @@ const noEncontrado = () =>
   err(new DomainError("NOT_FOUND", "backlog no existe"));
 
 // Lo que el actor necesita para escribir: su empresa y sus reglas de validación.
+// Acceso y empresa (por RLS, sin esperar su id) a la vez.
 async function contexto(
-  actor: Actor | null,
+  actor: ActorEntrada,
   accion: "crear" | "editar",
   repos: Repos,
 ) {
-  const permiso = exigirPermiso(actor, accion, "trabajos");
-  if (!permiso.ok) return permiso;
-  const empresaId = empresaDeTrabajo(permiso.value, null);
-  if (!empresaId.ok) return empresaId;
-  const empresa = await repos.lector.empresa(empresaId.value);
-  return ok({ actor: permiso.value, empresaId: empresaId.value, empresa });
+  const r = await leerConPermiso(actor, accion, "trabajos", repos.lector.empresa(null));
+  if (!r.ok) return r;
+  return ok({ actor: r.value.actor, empresaId: r.value.empresaId, empresa: r.value.datos });
 }
 
 // Cada archivo: tamaño, tipo real por firma binaria (no por extensión ni por lo que diga el navegador),
@@ -108,15 +108,12 @@ async function subirTodas(
 }
 
 export async function listarTrabajos(
-  actor: Actor | null,
+  actor: ActorEntrada,
   filtro: { vista: VistaBandeja; buscar: string | null },
   repos: { lector: LectorTrabajos },
 ): Promise<Result<BacklogFila[]>> {
-  const permiso = exigirPermiso(actor, "leer", "trabajos");
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-  return ok(await repos.lector.listar(empresa.value, filtro));
+  const r = await leerConPermiso(actor, "leer", "trabajos", repos.lector.listar(filtro));
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 export type VistaTrabajo = {
@@ -131,20 +128,19 @@ export type VistaTrabajo = {
 };
 
 export async function verTrabajo(
-  actor: Actor | null,
+  actor: ActorEntrada,
   id: string,
   repos: { lector: LectorTrabajos },
 ): Promise<Result<VistaTrabajo | null>> {
-  const permiso = exigirPermiso(actor, "leer", "trabajos");
-  if (!permiso.ok) return permiso;
-  const a = permiso.value;
-  const empresaId = empresaDeTrabajo(a, null);
-  if (!empresaId.ok) return empresaId;
-  const [backlog, empresa, firma] = await Promise.all([
-    repos.lector.obtener(id),
-    repos.lector.empresa(empresaId.value),
-    repos.lector.miFirma(),
-  ]);
+  const r = await leerConPermiso(
+    actor,
+    "leer",
+    "trabajos",
+    Promise.all([repos.lector.obtener(id), repos.lector.empresa(null), repos.lector.miFirma()]),
+  );
+  if (!r.ok) return r;
+  const a = r.value.actor;
+  const [backlog, empresa, firma] = r.value.datos;
   if (!backlog) return ok(null);
   const escribe = exigirPermiso(a, "editar", "trabajos").ok;
   const ctx = {

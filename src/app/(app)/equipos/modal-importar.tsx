@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
   COLUMNAS_PLANTILLA,
@@ -12,14 +12,17 @@ import { IconoDescargar } from "@/shared/ui/iconos";
 import { useModal } from "@/shared/ui/formulario-modal";
 import { useFormulario } from "@/shared/ui/use-formulario";
 import { Modal } from "@/shared/ui/modal";
+import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
 import { importarAction, type EstadoImportacion } from "./actions";
 
 export function ModalImportar() {
-  const router = useRouter();
+  const cache = useQueryClient();
   const m = useModal();
+  // Al cerrar (haya importado o no) se vuelve a pedir la flota y las opciones: la importación puede
+  // haber creado equipos, categorías y ubicaciones.
   const cerrar = () => {
     m.cerrar();
-    router.refresh();
+    void cache.invalidateQueries({ queryKey: equiposCache.todo });
   };
   return (
     <>

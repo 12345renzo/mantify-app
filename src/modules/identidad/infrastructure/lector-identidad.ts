@@ -8,18 +8,20 @@ import { nombreCompleto } from "../domain/reglas-persona-cuenta";
 export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
   return {
     async personal(empresaId): Promise<Personal | null> {
+      // null: la del usuario (RLS), para pedirla a la vez que el acceso.
+      const de = (col: "id" | "empresa_id") => (empresaId ? { [col]: empresaId } : {});
       const [empresa, personas, cuentas, usados, tope, cargos] = await Promise.all([
         db
           .from("empresas")
           .select("id, nombre")
-          .eq("id", empresaId)
+          .match(de("id"))
           .maybeSingle(),
         db
           .from("personas")
           .select(
             "id, nombres, apellidos, tipo_documento, numero_documento, cargo_id, cargo:cargos!personas_cargo_fkey(nombre), telefono, tipo_vinculo, estado",
           )
-          .eq("empresa_id", empresaId)
+          .match(de("empresa_id"))
           .order("estado")
           .order("apellidos")
           .limit(500),
@@ -28,19 +30,19 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
           .select(
             "id, correo, rol, persona_id, estado, debe_cambiar_clave, ultimo_acceso_en",
           )
-          .eq("empresa_id", empresaId)
+          .match(de("empresa_id"))
           .order("rol")
           .order("correo"),
         db
           .from("usuarios")
           .select("id", { count: "exact", head: true })
-          .eq("empresa_id", empresaId)
+          .match(de("empresa_id"))
           .eq("estado", "ACTIVA"),
         db.rpc("cupo_cuentas", { p_empresa_id: empresaId }),
         db
           .from("cargos")
           .select("id, nombre, activo")
-          .eq("empresa_id", empresaId)
+          .match(de("empresa_id"))
           .order("nombre")
           .limit(500),
       ]);

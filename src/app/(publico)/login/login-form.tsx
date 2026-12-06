@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -22,6 +23,10 @@ const ERRORES_URL: Record<string, string> = {
 
 export function LoginForm() {
   const params = useSearchParams();
+  // Al login se llega al cerrar sesión, con la sesión revocada o vencida: lo que quedó en la caché del
+  // navegador era de esa cuenta y no debe verlo quien entre después.
+  const cache = useQueryClient();
+  useEffect(() => cache.clear(), [cache]);
   const [error, setError] = useState<string | null>(
     ERRORES_URL[params.get("error") ?? ""] ?? null,
   );

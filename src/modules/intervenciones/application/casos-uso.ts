@@ -5,6 +5,8 @@ import {
 import {
   empresaDeTrabajo,
   exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import { revisarImagenes } from "@/modules/trabajos/application/casos-uso";
 import type { Actor } from "@/shared/kernel/actor";
@@ -67,30 +69,31 @@ export const MAX_DIAS_REPORTE = 366;
 const noEncontrada = () =>
   err(new DomainError("NOT_FOUND", "intervencion no existe"));
 
-// Permiso primero; después la empresa y lo que pida `cargar`, en paralelo (cada viaje a la base cuesta).
+// Acceso, empresa (por RLS, sin esperar su id) y lo que pida `cargar`, todo a la vez.
 async function contexto<T = undefined>(
-  actor: Actor | null,
+  actor: ActorEntrada,
   accion: "leer" | "crear" | "editar",
   repos: Pick<ReposIntervenciones, "trabajos">,
   soloPlanificacion = false,
-  cargar?: (empresaId: string) => Promise<T>,
+  // Sale antes de conocer el acceso: solo lecturas que RLS limita a la empresa del usuario.
+  cargar?: () => Promise<T>,
   // La página puede pedirla antes, a la vez que la sesión (RLS solo deja ver la propia).
   empresaPrecargada?: ReturnType<ReposIntervenciones["trabajos"]["lector"]["empresa"]>,
 ) {
-  const permiso = exigirPermiso(actor, accion, "intervenciones");
-  if (!permiso.ok) return permiso;
-  if (soloPlanificacion && !puedeImportar(permiso.value.rol)) {
+  const r = await leerConPermiso(
+    actor,
+    accion,
+    "intervenciones",
+    Promise.all([empresaPrecargada ?? repos.trabajos.lector.empresa(null), cargar?.()]),
+  );
+  if (!r.ok) return r;
+  if (soloPlanificacion && !puedeImportar(r.value.actor.rol)) {
     return err(new DomainError("FORBIDDEN", "solo el planificador"));
   }
-  const empresaId = empresaDeTrabajo(permiso.value, null);
-  if (!empresaId.ok) return empresaId;
-  const [empresa, extra] = await Promise.all([
-    empresaPrecargada ?? repos.trabajos.lector.empresa(empresaId.value),
-    cargar?.(empresaId.value),
-  ]);
+  const [empresa, extra] = r.value.datos;
   return ok({
-    actor: permiso.value,
-    empresaId: empresaId.value,
+    actor: r.value.actor,
+    empresaId: r.value.empresaId,
     empresa,
     extra: extra as T,
   });
@@ -132,14 +135,11 @@ export async function rankingIntervenciones(
 }
 
 export async function opcionesIntervencion(
-  actor: Actor | null,
+  actor: ActorEntrada,
   repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<OpcionesIntervencion>> {
-  const permiso = exigirPermiso(actor, "crear", "intervenciones");
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-  return ok(await repos.lector.opciones(empresa.value));
+  const r = await leerConPermiso(actor, "crear", "intervenciones", repos.lector.opciones());
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 export type VistaIntervencion = {
@@ -255,8 +255,8 @@ export async function iniciarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "crear", repos, false, (e) =>
-    repos.lector.motivo(e, entrada.motivoId),
+  const c = await contexto(actor, "crear", repos, false, () =>
+    repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
@@ -374,8 +374,8 @@ export async function registrarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string; codigo: string }>> {
-  const c = await contexto(actor, "crear", repos, false, (e) =>
-    repos.lector.motivo(e, entrada.motivoId),
+  const c = await contexto(actor, "crear", repos, false, () =>
+    repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
   const zona = c.value.empresa.zonaHoraria;
@@ -432,10 +432,10 @@ export async function editarIntervencion(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<void>> {
-  const c = await contexto(actor, "editar", repos, false, (e) =>
+  const c = await contexto(actor, "editar", repos, false, () =>
     Promise.all([
       repos.lector.obtener(entrada.intervencionId, false),
-      repos.lector.motivo(e, entrada.motivoId),
+      repos.lector.motivo(entrada.motivoId),
     ]),
   );
   if (!c.ok) return c;
@@ -605,8 +605,8 @@ export async function plantillaImportacion(
   actor: Actor | null,
   repos: Pick<ReposIntervenciones, "trabajos" | "lector">,
 ): Promise<Result<Archivo>> {
-  const c = await contexto(actor, "crear", repos, true, (id) =>
-    repos.lector.opciones(id),
+  const c = await contexto(actor, "crear", repos, true, () =>
+    repos.lector.opciones(),
   );
   if (!c.ok) return c;
   const o = c.value.extra;
@@ -760,8 +760,8 @@ export async function cerrarOtConReporte(
   repos: ReposIntervenciones,
   ahora: Date = new Date(),
 ): Promise<Result<{ id: string }>> {
-  const c = await contexto(actor, "editar", repos, false, (e) =>
-    repos.lector.motivo(e, entrada.motivoId),
+  const c = await contexto(actor, "editar", repos, false, () =>
+    repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
   if (entrada.fin > ahoraEn(c.value.empresa.zonaHoraria, ahora)) {

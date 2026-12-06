@@ -1,6 +1,8 @@
 import {
   empresaDeTrabajo,
   exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
@@ -14,11 +16,10 @@ import type {
   MovilizacionEntrada,
 } from "./esquemas";
 import type {
-  EquipoDetalle,
   EquipoFila,
   EquiposRepositorio,
+  FichaEquipo,
   LectorEquipos,
-  Lectura,
 } from "./repositorios";
 
 // Solo letras, números, espacio y . _ / - : el texto va dentro de un filtro de PostgREST.
@@ -30,40 +31,30 @@ export function sanearBusqueda(texto: string | undefined): string | null {
   return t || null;
 }
 
-// La lectura sale a la vez que el acceso (un viaje menos): RLS ya la limita a la empresa del
-// usuario y solo se devuelve si el permiso pasa. Por eso acepta el actor como promesa.
-async function leerConPermiso<T>(
-  actor: Actor | null | Promise<Actor | null>,
-  lectura: Promise<T>,
-): Promise<Result<T>> {
-  lectura.catch(() => {}); // si el permiso falla, su error no queda sin atender
-  const permiso = exigirPermiso(await actor, "leer", "flota");
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-  return ok(await lectura);
-}
-
 // Activos e inactivos: la página filtra en el navegador.
 export async function listarEquipos(
-  actor: Actor | null | Promise<Actor | null>,
+  actor: ActorEntrada,
   repos: { lector: LectorEquipos },
 ): Promise<Result<EquipoFila[]>> {
-  return leerConPermiso(actor, repos.lector.listar());
+  const r = await leerConPermiso(actor, "leer", "flota", repos.lector.listar());
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 export async function verEquipo(
-  actor: Actor | null | Promise<Actor | null>,
+  actor: ActorEntrada,
   id: string,
   repos: { lector: LectorEquipos },
-): Promise<Result<{ equipo: EquipoDetalle; lecturas: Lectura[] } | null>> {
+): Promise<Result<FichaEquipo | null>> {
   // RLS solo devuelve equipos de su empresa: otro id = null (no existe).
-  return leerConPermiso(
+  const r = await leerConPermiso(
     actor,
+    "leer",
+    "flota",
     Promise.all([repos.lector.obtener(id), repos.lector.lecturas(id)]).then(
       ([equipo, lecturas]) => (equipo ? { equipo, lecturas } : null),
     ),
   );
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 export async function crearEquipo(
@@ -101,25 +92,24 @@ export async function cambiarMovilizacion(
 }
 
 // Lectura normal (sube o igual): planificador y supervisor. Corrección a la baja: solo planificador.
+// El equipo se lee (con RLS) a la vez que se revisa el acceso; sin permiso se descarta antes de escribir.
 export async function registrarLectura(
-  actor: Actor | null,
+  actor: ActorEntrada,
   entrada: LecturaEntrada,
   repos: { equipos: EquiposRepositorio },
   ahora: Date = new Date(),
 ): Promise<Result<void>> {
-  const permiso = exigirPermiso(
+  const r = await leerConPermiso(
     actor,
     entrada.esCorreccion ? "editar" : "crear",
     "horometro",
+    repos.equipos.paraLectura(entrada.equipoId),
   );
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-
-  const equipo = await repos.equipos.paraLectura(entrada.equipoId);
+  if (!r.ok) return r;
+  const equipo = r.value.datos;
   if (!equipo.ok) return equipo;
   const e = equipo.value;
-  if (e.empresaId !== empresa.value) {
+  if (e.empresaId !== r.value.empresaId) {
     return err(new DomainError("NOT_FOUND", "equipo de otra empresa"));
   }
   if (e.estadoMovilizacion === "DESMOVILIZADO") {

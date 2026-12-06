@@ -72,12 +72,13 @@ const pill = "rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-normal";
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "trabajos",
   });
   const repos = await reposTrabajos();
-  const r = await verTrabajo(actor, id, repos);
+  const [actor, r] = await Promise.all([acceso, verTrabajo(acceso, id, repos)]);
   if (!r.ok) throw r.error;
   if (!r.value) notFound();
   const { backlog: b, eventos, edicion, tieneFirma } = r.value;

@@ -47,11 +47,15 @@ const pill = "rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
 async function Lista({ searchParams }: { searchParams: Promise<ParamsUrl> }) {
   const params = await searchParams;
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "engrase",
   });
-  const r = await listarEngrase(actor, await reposEngrase());
+  const [actor, r] = await Promise.all([
+    acceso,
+    reposEngrase().then((repos) => listarEngrase(acceso, repos)),
+  ]);
   if (!r.ok) throw r.error;
   const { filas, grasas, aviso, hoy } = r.value;
   const registra = puede(actor.rol, "crear", "engrase");

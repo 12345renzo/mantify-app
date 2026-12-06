@@ -5,6 +5,7 @@ import { listarNeumaticos } from "@/modules/neumaticos/application/casos-uso";
 import { reposNeumaticos } from "@/modules/neumaticos/infrastructure";
 import { listarEquipos } from "@/modules/equipos/application/casos-uso";
 import { reposEquipos } from "@/modules/equipos/infrastructure";
+import { esActivo } from "@/modules/equipos/domain/equipo";
 import { rankingIntervenciones } from "@/modules/intervenciones/application/casos-uso";
 import { reposIntervenciones } from "@/modules/intervenciones/infrastructure";
 import { listarPreventivos } from "@/modules/preventivos/application/casos-uso";
@@ -95,8 +96,7 @@ export function fuentesExcel(actor: Actor): FuentesExcel {
     },
     async equipos() {
       const todos = valor(await listarEquipos(actor, await reposEquipos()));
-      const inactivo = (e: (typeof todos)[number]) =>
-        e.estadoMovilizacion === "DESMOVILIZADO";
+      const inactivo = (e: (typeof todos)[number]) => !esActivo(e);
       // Mismo orden de siempre: activos y luego inactivos, cada grupo por código.
       return [...todos.filter((e) => !inactivo(e)), ...todos.filter(inactivo)];
     },

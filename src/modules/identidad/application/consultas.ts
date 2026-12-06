@@ -3,7 +3,7 @@ import { DomainError } from "@/shared/kernel/errors";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import type { Cupo } from "../domain/reglas-persona-cuenta";
 import type { OpcionCargo } from "../ui/campos-persona";
-import { empresaDeTrabajo, exigirPermiso } from "./acceso";
+import { empresaDeTrabajo, exigirPermiso, type ActorEntrada } from "./acceso";
 
 export type PersonaFila = {
   id: string;
@@ -60,7 +60,8 @@ export type MiFicha = {
 };
 
 export interface LectorIdentidad {
-  personal(empresaId: string): Promise<Personal | null>;
+  // null: la del usuario (RLS).
+  personal(empresaId: string | null): Promise<Personal | null>;
   miPerfil(actor: Actor): Promise<MiPerfil>;
   miFicha(personaId: string | null, empresaId: string | null): Promise<MiFicha>;
 }
@@ -82,13 +83,18 @@ export async function verMiFicha(
 
 // Gerente: solo lectura. Las cuentas solo las ven planificador, gerente y superadmin.
 export async function verPersonal(
-  actor: Actor | null,
+  actor: ActorEntrada,
   empresaIdPedida: string | null,
   lector: LectorIdentidad,
 ): Promise<Result<Personal | null>> {
-  const permiso = exigirPermiso(actor, "leer", "cuentas");
+  // Sale a la vez que el acceso (RLS la limita); solo se devuelve si el permiso pasa.
+  const lectura = lector.personal(empresaIdPedida);
+  lectura.catch(() => {});
+  const permiso = exigirPermiso(await actor, "leer", "cuentas");
   if (!permiso.ok) return permiso;
   const empresa = empresaDeTrabajo(permiso.value, empresaIdPedida);
   if (!empresa.ok) return empresa;
-  return ok(await lector.personal(empresa.value));
+  // Quien no es superadmin solo ve la suya: lo pedido se ignora y se lee la de su cuenta.
+  const propia = empresaIdPedida === null || empresaIdPedida === empresa.value;
+  return ok(await (propia ? lectura : lector.personal(empresa.value)));
 }

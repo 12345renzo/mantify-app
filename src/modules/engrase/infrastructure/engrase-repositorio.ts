@@ -46,10 +46,10 @@ export function crearLectorEngrase(db: SupabaseServidor): LectorEngrase {
     },
 
     async empresa(empresaId) {
-      const e = await db
+      const q = db
         .from("empresas")
-        .select("zona_horaria, engrase_aviso_tipo, engrase_aviso_valor")
-        .eq("id", empresaId)
+        .select("zona_horaria, engrase_aviso_tipo, engrase_aviso_valor");
+      const e = await (empresaId ? q.eq("id", empresaId) : q)
         .maybeSingle()
         .then(una);
       const tipo = TIPOS_AVISO.find((t) => t === e?.engrase_aviso_tipo);

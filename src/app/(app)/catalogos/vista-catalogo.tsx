@@ -36,12 +36,11 @@ export async function VistaCatalogo({
   };
 }) {
   const params = await searchParams;
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "catalogos",
   });
-  if (fijo && !fijo.roles.some((r) => r === actor.rol))
-    redirect(inicioDe(actor));
   // Un valor raro en la URL cae en el primer catálogo.
   const catalogo: CodigoCatalogo =
     fijo?.catalogo ??
@@ -51,12 +50,15 @@ export async function VistaCatalogo({
   const def = CATALOGOS[catalogo];
   const repos = await reposCatalogos();
   const usaCategoria = def.campos.some((c) => c.tipo === "categoria");
-  const [r, cats] = await Promise.all([
-    listarCatalogo(actor, catalogo, repos),
+  const [actor, r, cats] = await Promise.all([
+    acceso,
+    listarCatalogo(acceso, catalogo, repos),
     usaCategoria
-      ? listarCatalogo(actor, "categorias_equipo", repos)
+      ? listarCatalogo(acceso, "categorias_equipo", repos)
       : Promise.resolve(null),
   ]);
+  if (fijo && !fijo.roles.some((r) => r === actor.rol))
+    redirect(inicioDe(actor));
   if (!r.ok) throw r.error;
   if (cats && !cats.ok) throw cats.error;
   const nombreCategoria = new Map(

@@ -37,7 +37,8 @@ export function crearCatalogosRepositorio(
   return {
     async listar(c, empresaId) {
       const def = CATALOGOS[c];
-      let q = tabla(db, c).select("*").eq("empresa_id", empresaId);
+      // null: la del usuario (RLS).
+      let q = tabla(db, c).select("*").match(empresaId ? { empresa_id: empresaId } : {});
       for (const col of def.ordenarPor) {
         q = q.order(col as "nombre", { nullsFirst: false });
       }

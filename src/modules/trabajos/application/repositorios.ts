@@ -82,8 +82,8 @@ export type OpcionesTrabajo = {
 };
 
 export interface LectorTrabajos {
+  // Solo la empresa del usuario: la filtra RLS.
   listar(
-    empresaId: string,
     filtro: { vista: VistaBandeja; buscar: string | null },
   ): Promise<BacklogFila[]>;
   // null si no existe o es de otra empresa (RLS).

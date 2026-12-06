@@ -88,13 +88,12 @@ export const una = <T>(r: Respuesta<T>): T | null => {
 
 export function crearLectorTrabajos(db: SupabaseServidor): LectorTrabajos {
   return {
-    async listar(empresaId, filtro) {
+    async listar(filtro) {
       let q = db
         .from("backlogs")
         .select(
           "id, codigo, equipo_id, componente, criticidad, estado, fecha_programada, devuelto_en",
         )
-        .eq("empresa_id", empresaId)
         .is("eliminado_en", null)
         .in("estado", [...ESTADOS_VISTA[filtro.vista]]);
       if (filtro.buscar) {

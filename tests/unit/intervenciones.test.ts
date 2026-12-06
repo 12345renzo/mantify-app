@@ -548,7 +548,7 @@ function repos(
         supervisores: [],
         tiposGrasa: [],
       }),
-      motivo: async (_e, id) =>
+      motivo: async (id) =>
         id === "m-mci" ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false } : null,
       nombreEmpresa: async () => "Minera Sur",
       catalogosPdf: async () => ({ motivos: [], sistemas: [] }),
@@ -977,7 +977,7 @@ describe("F-40: registrar, editar y V°B°", () => {
       supervisorId: "u-sup",
     };
     const x = repos();
-    const base = await x.r.lector.opciones("e");
+    const base = await x.r.lector.opciones();
     const contexto = (tieneFirma: boolean) => ({
       opciones: { ...base, supervisores: [{ id: "u-sup", nombre: "Ana Supervisora", cargo: null, tieneFirma }] },
       firmaPropia: null,

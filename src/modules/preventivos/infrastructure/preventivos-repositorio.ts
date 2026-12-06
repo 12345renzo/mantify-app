@@ -101,12 +101,11 @@ export function crearLectorPreventivos(
   db: SupabaseServidor,
 ): LectorPreventivos {
   return {
-    async listar(empresaId) {
+    async listar() {
       // shortcut: hasta 1000 preventivos vigentes y filtro por vista en memoria; paginar en la base si crece.
       const data = await db
         .from("preventivos")
         .select(COLUMNAS_FILA)
-        .eq("empresa_id", empresaId)
         .is("eliminado_en", null)
         .order("fecha_programada")
         .limit(1000)

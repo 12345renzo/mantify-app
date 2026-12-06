@@ -135,23 +135,14 @@ export function crearLectorNeumaticos(db: SupabaseServidor): LectorNeumaticos {
     },
 
     async empresa(empresaId) {
-      const e = await db
-        .from("empresas")
-        .select("zona_horaria, plan_id")
-        .eq("id", empresaId)
+      // El plan viene en el mismo viaje (join por plan_id).
+      const q = db.from("empresas").select("zona_horaria, planes(codigo)");
+      const e = await (empresaId ? q.eq("id", empresaId) : q)
         .maybeSingle()
         .then(una);
-      const plan = e
-        ? await db
-            .from("planes")
-            .select("codigo")
-            .eq("id", e.plan_id)
-            .maybeSingle()
-            .then(una)
-        : null;
       return {
         zonaHoraria: e?.zona_horaria ?? "America/Lima",
-        esPro: plan?.codigo === "PRO",
+        esPro: e?.planes?.codigo === "PRO",
       };
     },
 

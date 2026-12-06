@@ -31,6 +31,11 @@ export type EquipoDetalle = EquipoFila & {
   creadoEn: string;
 };
 
+export type Opcion = { id: string; nombre: string; activo: boolean };
+
+// Categorías y ubicaciones para el formulario del equipo (activas e inactivas: el formulario filtra).
+export type OpcionesEquipo = { categorias: Opcion[]; ubicaciones: Opcion[] };
+
 export type Lectura = {
   id: string;
   valor: number;
@@ -42,6 +47,8 @@ export type Lectura = {
   // Quién la registró. Nulo si fue el sistema (sin sesión) o si la cuenta ya no existe.
   autor: string | null;
 };
+
+export type FichaEquipo = { equipo: EquipoDetalle; lecturas: Lectura[] };
 
 export type EquipoParaLectura = {
   id: string;

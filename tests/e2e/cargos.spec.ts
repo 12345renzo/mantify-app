@@ -6,7 +6,9 @@ const PLAN = process.env.E2E_PLAN ?? "e2e.plan@prueba.pe";
 test.skip(!claveDe(PLAN), "Faltan las claves E2E_CLAVE_*");
 
 test("cargos: crear, repetido y desactivar desde Catálogos", async ({ page }) => {
-  const nombre = `Cargo E2E ${Date.now() % 100000}`;
+  // Cada corrida deja su cargo (no se borran). El número baja con el tiempo y empieza en «0»: el más nuevo
+  // se ordena primero y siempre sale en la página 1, sin importar cuántos queden de corridas anteriores.
+  const nombre = `0 Cargo E2E ${9_999_999_999 - Math.floor(Date.now() / 1000)}`;
   await page.goto("/login");
   await page.getByLabel("Correo").fill(PLAN);
   await page.getByLabel("Contraseña", { exact: true }).fill(claveDe(PLAN));

@@ -56,12 +56,15 @@ async function Contenido({
   searchParams: Promise<ParamsUrl>;
 }) {
   const params = await searchParams;
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "cuentas",
   });
-  const { lector } = await reposIdentidad();
-  const r = await verPersonal(actor, null, lector);
+  const [actor, r] = await Promise.all([
+    acceso,
+    reposIdentidad().then(({ lector }) => verPersonal(acceso, null, lector)),
+  ]);
   if (!r.ok) throw r.error;
   if (!r.value) throw new Error("Empresa no encontrada");
   const { empresa, cupo, personas, cuentas, cargos } = r.value;

@@ -57,11 +57,15 @@ const td = "px-5 py-3";
 
 async function Lista({ searchParams }: { searchParams: Promise<ParamsUrl> }) {
   const params = await searchParams;
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "neumaticos",
   });
-  const r = await listarNeumaticos(actor, await reposNeumaticos());
+  const [actor, r] = await Promise.all([
+    acceso,
+    reposNeumaticos().then((repos) => listarNeumaticos(acceso, repos)),
+  ]);
   if (!r.ok) throw r.error;
   const { filas, umbrales, equipos, categorias, veCostos } = r.value;
   const edita = puede(actor.rol, "editar", "neumaticos");

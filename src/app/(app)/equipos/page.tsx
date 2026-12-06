@@ -3,12 +3,15 @@ import { Suspense } from "react";
 import { exigirAccesoEnPagina } from "@/modules/acceso/infrastructure/sesion";
 import { listarEquipos } from "@/modules/equipos/application/casos-uso";
 import { reposEquipos } from "@/modules/equipos/infrastructure";
+import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
 import { puede } from "@/modules/identidad/domain/permisos";
+import { valor } from "@/shared/kernel/result";
+import { cacheServidor, Hidratar } from "@/shared/query/servidor";
 import { tarjeta } from "@/shared/ui/estilos";
 import { IconoEquipo } from "@/shared/ui/iconos";
 import type { ParamsUrl } from "@/shared/ui/paginacion";
 import { Encabezado, Esqueleto } from "../encabezado";
-import { BotonCargando, ModalEquipo } from "./modales-equipo";
+import { BotonCargando, NuevoEquipo } from "./modales-equipo";
 import { ListaEquipos } from "./lista-equipos";
 import { ModalImportar } from "./modal-importar";
 import { opcionesEquipo } from "./opciones";
@@ -40,13 +43,15 @@ async function Contenido({
 }) {
   const params = await searchParams;
   // El acceso y la flota van a la vez; los botones (con sus opciones) cargan aparte.
-  // Toda la flota llega de una vez: pestañas, búsqueda y páginas se filtran en el navegador.
+  // Toda la flota llega de una vez y entra a la caché de React Query: pestañas, búsqueda y páginas
+  // se filtran en el navegador, y al guardar solo se vuelve a pedir la lista (sin re-pintar la página).
   const acceso = exigirAccesoEnPagina({ accion: "leer", recurso: "flota" });
   const [, r] = await Promise.all([
     acceso,
     reposEquipos().then((repos) => listarEquipos(acceso, repos)),
   ]);
-  if (!r.ok) throw r.error;
+  const cache = cacheServidor();
+  cache.setQueryData(equiposCache.lista().queryKey, valor(r));
 
   return (
     <>
@@ -62,17 +67,18 @@ async function Contenido({
         }
       />
       <section className={`${tarjeta} overflow-hidden`}>
-        <ListaEquipos
-          filas={r.value}
-          inicial={{
-            vista:
-              uno(params.vista) === "inactivos" || uno(params.vista) === "todos"
-                ? (uno(params.vista) as "inactivos" | "todos")
-                : "activos",
-            q: uno(params.q) ?? "",
-            pagina: uno(params.pagina),
-          }}
-        />
+        <Hidratar cache={cache}>
+          <ListaEquipos
+            inicial={{
+              vista:
+                uno(params.vista) === "inactivos" || uno(params.vista) === "todos"
+                  ? (uno(params.vista) as "inactivos" | "todos")
+                  : "activos",
+              q: uno(params.q) ?? "",
+              pagina: uno(params.pagina),
+            }}
+          />
+        </Hidratar>
       </section>
     </>
   );
@@ -81,14 +87,18 @@ async function Contenido({
 async function Acciones() {
   const actor = await exigirAccesoEnPagina(); // en caché: no es otro viaje
   if (!puede(actor.rol, "crear", "flota")) return null;
-  const opciones = await opcionesEquipo(actor);
+  // Las opciones del formulario se piden ya y llegan por streaming: el botón sale cuando están.
+  const cache = cacheServidor();
+  void cache.prefetchQuery({
+    ...equiposCache.opciones(),
+    queryFn: () => opcionesEquipo(actor).then(valor),
+  });
   return (
-    <>
+    <Hidratar cache={cache}>
       <ModalImportar />
-      <ModalEquipo
-        categorias={opciones.categorias}
-        ubicaciones={opciones.ubicaciones}
-      />
-    </>
+      <Suspense fallback={<BotonCargando texto="Nuevo equipo" />}>
+        <NuevoEquipo />
+      </Suspense>
+    </Hidratar>
   );
 }

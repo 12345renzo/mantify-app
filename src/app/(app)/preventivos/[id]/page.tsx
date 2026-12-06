@@ -68,12 +68,13 @@ const horas = (v: number | null) => (v === null ? "—" : nf.format(v));
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "trabajos",
   });
   const repos = await reposPreventivos();
-  const r = await verPreventivo(actor, id, repos);
+  const [actor, r] = await Promise.all([acceso, verPreventivo(acceso, id, repos)]);
   if (!r.ok) throw r.error;
   if (!r.value) notFound();
   const { preventivo: p, hoy, siguiente, creaBacklog } = r.value;

@@ -53,11 +53,15 @@ const pill = "rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-normal";
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const actor = await exigirAccesoEnPagina({
+  // El acceso y los datos van a la vez: RLS ya limita la lectura y solo se usa si el permiso pasa.
+  const acceso = exigirAccesoEnPagina({
     accion: "leer",
     recurso: "engrase",
   });
-  const r = await verEngrase(actor, id, await reposEngrase());
+  const [actor, r] = await Promise.all([
+    acceso,
+    reposEngrase().then((repos) => verEngrase(acceso, id, repos)),
+  ]);
   if (!r.ok) {
     if (r.error.code === "NOT_FOUND") notFound();
     throw r.error;

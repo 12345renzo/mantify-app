@@ -289,4 +289,21 @@ describe("casos de uso de equipos", () => {
     );
     expect(!otra.ok && otra.error.code).toBe("NOT_FOUND");
   });
+
+  it("actor como promesa (lee el equipo en paralelo): sin sesión o técnico no escribe nada", async () => {
+    const f = fakes();
+    const sin = await registrarLectura(Promise.resolve(null), lectura, f, AHORA);
+    expect(!sin.ok && sin.error.code).toBe("UNAUTHENTICATED");
+    const tec = await registrarLectura(
+      Promise.resolve(actor("TECNICO")),
+      lectura,
+      f,
+      AHORA,
+    );
+    expect(!tec.ok && tec.error.code).toBe("FORBIDDEN");
+    expect(f.log).toEqual([]);
+    expect(
+      (await registrarLectura(Promise.resolve(actor("PLANIFICADOR")), lectura, f, AHORA)).ok,
+    ).toBe(true);
+  });
 });

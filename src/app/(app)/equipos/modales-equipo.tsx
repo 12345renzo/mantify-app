@@ -5,7 +5,9 @@ import {
   ESTADOS_MOVILIZACION,
   ESTADOS_OPERATIVOS,
 } from "@/modules/equipos/domain/equipo";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
 import { boton, campo, etiqueta } from "@/shared/ui/estilos";
 import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
@@ -24,7 +26,7 @@ import {
   movilizacionAction,
 } from "./actions";
 
-export type Opcion = { id: string; nombre: string; activo: boolean };
+import type { Opcion } from "@/modules/equipos/application/repositorios";
 
 const enlace = "text-sm font-semibold hover:underline";
 const OTRA = "__otra__"; // nunca se envía: con «Otra» el select pierde su name
@@ -116,6 +118,28 @@ export function BotonCargando({ texto }: { texto: string }) {
   );
 }
 
+// Toda escritura de equipos deja viejas la lista, la ficha y las opciones (con «Otra…» se crean
+// categorías o ubicaciones): se vuelven a pedir por detrás, sin re-pintar la página.
+const INVALIDA = [equiposCache.todo];
+
+// Botones con las opciones ya en caché (las precarga el servidor): van dentro de un <Suspense>
+// con BotonCargando mientras llegan.
+export function NuevoEquipo() {
+  const { data } = useSuspenseQuery(equiposCache.opciones());
+  return <ModalEquipo categorias={data.categorias} ubicaciones={data.ubicaciones} />;
+}
+
+export function EditarEquipo({ equipo }: { equipo: EquipoDetalle }) {
+  const { data } = useSuspenseQuery(equiposCache.opciones());
+  return (
+    <ModalEquipo
+      equipo={equipo}
+      categorias={data.categorias}
+      ubicaciones={data.ubicaciones}
+    />
+  );
+}
+
 // Crear (sin equipo) o editar (con equipo). El horómetro solo se pide al crear.
 export function ModalEquipo({
   equipo,
@@ -176,6 +200,7 @@ function FormEquipo({
   const f = useFormulario({
     accion: equipo ? editarEquipoAction : crearEquipoAction,
     onListo: onCerrar,
+    invalidar: INVALIDA,
     validar: (fd) =>
       erroresZod(
         equipo ? editarEquipoSchema : crearEquipoSchema,
@@ -386,6 +411,7 @@ function FormLectura({
   const f = useFormulario({
     accion: lecturaAction,
     onListo: onCerrar,
+    invalidar: INVALIDA,
     validar: (fd) => erroresZod(lecturaSchema, Object.fromEntries(fd)),
   });
   const { estado, pendiente } = f;
@@ -500,7 +526,11 @@ function FormMovilizacion({
   desmovilizado: boolean;
   onCerrar: () => void;
 }) {
-  const f = useFormulario({ accion: movilizacionAction, onListo: onCerrar });
+  const f = useFormulario({
+    accion: movilizacionAction,
+    onListo: onCerrar,
+    invalidar: INVALIDA,
+  });
   const { estado, pendiente } = f;
   return (
     <form {...f.form}>

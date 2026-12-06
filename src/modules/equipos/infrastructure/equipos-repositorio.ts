@@ -201,26 +201,23 @@ export function crearEquiposRepositorio(
     },
 
     async paraLectura(id) {
+      // La zona horaria de la empresa llega en la misma consulta (join por la FK).
       const { data, error } = await db
         .from("equipos")
-        .select("id, empresa_id, horometro_actual, estado_movilizacion")
+        .select(
+          "id, empresa_id, horometro_actual, estado_movilizacion, empresas(zona_horaria)",
+        )
         .eq("id", id)
         .is("eliminado_en", null)
         .maybeSingle();
       if (error) return err(aDomainError(error));
       if (!data) return err(new DomainError("NOT_FOUND", "equipo no existe"));
-      const empresa = await db
-        .from("empresas")
-        .select("zona_horaria")
-        .eq("id", data.empresa_id)
-        .maybeSingle();
-      if (empresa.error) return err(aDomainError(empresa.error));
       return ok({
         id: data.id,
         empresaId: data.empresa_id,
         horometroActual: Number(data.horometro_actual),
         estadoMovilizacion: data.estado_movilizacion as EstadoMovilizacion,
-        zonaHoraria: empresa.data?.zona_horaria ?? "America/Lima",
+        zonaHoraria: data.empresas?.zona_horaria ?? "America/Lima",
       });
     },
 

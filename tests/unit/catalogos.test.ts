@@ -192,15 +192,19 @@ describe("casos de uso de catálogos", () => {
       );
       expect(!g.ok && g.error.code).toBe("FORBIDDEN");
       expect(!d.ok && d.error.code).toBe("FORBIDDEN");
-      expect(f.log).toEqual([`listar:tipos_grasa:${A}`]);
+      // La lectura sale a la vez que el acceso y la empresa la pone RLS (null).
+      expect(f.log).toEqual([`listar:tipos_grasa:null`]);
     }
   });
   it("sin sesión o superadmin (sin empresa) no entran", async () => {
     const f = fakes();
     const r = await listarCatalogo(null, "tipos_grasa", f);
+    // La lectura en paralelo se descarta: no se devuelve ningún dato.
     expect(!r.ok && r.error.code).toBe("UNAUTHENTICATED");
+    expect("value" in r).toBe(false);
     const s = await guardarElemento(actor("SUPERADMIN"), entrada, f);
     expect(s.ok).toBe(false);
-    expect(f.log).toEqual([]);
+    // Ninguna escritura.
+    expect(f.log.filter((l) => !l.startsWith("listar:"))).toEqual([]);
   });
 });

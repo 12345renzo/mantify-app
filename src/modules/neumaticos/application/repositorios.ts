@@ -111,7 +111,8 @@ export interface LectorNeumaticos {
   motivos(): Promise<Opcion[]>;
   plantillas(): Promise<(Opcion & { layout: string })[]>;
   categorias(): Promise<Opcion[]>;
-  empresa(empresaId: string): Promise<{ zonaHoraria: string; esPro: boolean }>;
+  // null: la del usuario (RLS).
+  empresa(empresaId: string | null): Promise<{ zonaHoraria: string; esPro: boolean }>;
   eventos(neumaticoId: string): Promise<EventoNeumatico[]>;
   mediciones(neumaticoId: string): Promise<MedicionHistorial[]>;
 }

@@ -71,9 +71,9 @@ test("plan → incompleto no queda al día → completo al día → aviso cambia
   while (await plan.getByRole("button", { name: "Quitar punto 2" }).count()) {
     await plan.getByRole("button", { name: "Quitar punto 2" }).click();
   }
-  await plan.getByLabel("Punto 1").fill("Tolva E2E");
+  await plan.getByLabel("Punto 1", { exact: true }).fill("Tolva E2E");
   await plan.getByRole("button", { name: "Agregar punto" }).click();
-  await plan.getByLabel("Punto 2").fill("Cardán E2E");
+  await plan.getByLabel("Punto 2", { exact: true }).fill("Cardán E2E");
   await plan.getByRole("button", { name: "Guardar plan" }).click();
   await expect(plan).toBeHidden();
   await page.waitForLoadState("networkidle");

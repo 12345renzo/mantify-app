@@ -3675,7 +3675,7 @@ export type Database = {
         };
         Returns: string;
       };
-      cupo_cuentas: { Args: { p_empresa_id: string }; Returns: number };
+      cupo_cuentas: { Args: { p_empresa_id: string | null }; Returns: number };
       dashboard_datos: {
         Args: { p_desde: string; p_hasta: string };
         Returns: Json;

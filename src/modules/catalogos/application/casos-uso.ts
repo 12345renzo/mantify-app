@@ -1,6 +1,8 @@
 import {
   empresaDeTrabajo,
   exigirPermiso,
+  leerConPermiso,
+  type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import type { Actor } from "@/shared/kernel/actor";
 import { ok, type Result } from "@/shared/kernel/result";
@@ -10,15 +12,12 @@ import type { CatalogosRepositorio, Elemento } from "./repositorios";
 
 // Todos los roles de la empresa leen (los usan en sus formularios); solo el planificador escribe.
 export async function listarCatalogo(
-  actor: Actor | null,
+  actor: ActorEntrada,
   catalogo: CodigoCatalogo,
   repos: { catalogos: CatalogosRepositorio },
 ): Promise<Result<Elemento[]>> {
-  const permiso = exigirPermiso(actor, "leer", "catalogos");
-  if (!permiso.ok) return permiso;
-  const empresa = empresaDeTrabajo(permiso.value, null);
-  if (!empresa.ok) return empresa;
-  return ok(await repos.catalogos.listar(catalogo, empresa.value));
+  const r = await leerConPermiso(actor, "leer", "catalogos", repos.catalogos.listar(catalogo, null));
+  return r.ok ? ok(r.value.datos) : r;
 }
 
 // Crea si no trae id; si lo trae, edita. La empresa sale del actor, nunca del formulario.

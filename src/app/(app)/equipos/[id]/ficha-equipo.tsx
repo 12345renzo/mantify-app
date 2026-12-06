@@ -1,13 +1,210 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Suspense, useState, type ReactNode } from "react";
 import type { Lectura } from "@/modules/equipos/application/repositorios";
-import { ORIGENES_LECTURA } from "@/modules/equipos/domain/equipo";
-import { formatoHorometro } from "@/modules/equipos/ui/formato";
+import {
+  ESTADOS_MOVILIZACION,
+  ESTADOS_OPERATIVOS,
+  ORIGENES_LECTURA,
+} from "@/modules/equipos/domain/equipo";
+import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
+import { COLOR_ESTADO, formatoHorometro } from "@/modules/equipos/ui/formato";
+import { tarjeta } from "@/shared/ui/estilos";
+import { IconoEquipo } from "@/shared/ui/iconos";
 import { formatoFecha, formatoFechaHora } from "@/shared/ui/formato";
 import { Paginacion, paginar, ponerEnUrl } from "@/shared/ui/paginacion";
+import { Encabezado } from "../../encabezado";
+import {
+  BotonCargando,
+  BotonMovilizacion,
+  EditarEquipo,
+  ModalLectura,
+} from "../modales-equipo";
 
 type Tab = "datos" | "horometro";
+
+export type PermisosFicha = {
+  gestiona: boolean;
+  registra: boolean;
+  corrige: boolean;
+};
+
+// Ficha del equipo desde la caché de React Query (la hidrata la página): editar, movilizar o registrar
+// una lectura la vuelve a pedir sola, sin re-pintar la página. Los permisos los decide el servidor.
+export function FichaEquipo({
+  id,
+  permisos: { gestiona, registra, corrige },
+  hoy,
+  tab,
+  pagina,
+}: {
+  id: string;
+  permisos: PermisosFicha;
+  hoy: string;
+  tab: Tab;
+  pagina: string | undefined;
+}) {
+  const { data } = useSuspenseQuery(equiposCache.ficha(id));
+  const { equipo: e, lecturas } = data;
+  const desmovilizado = e.estadoMovilizacion === "DESMOVILIZADO";
+  const unidad = e.tipoMedidor === "KILOMETROS" ? "km" : "h";
+  const actual = formatoHorometro(e.horometroActual, e.tipoMedidor);
+
+  return (
+    <>
+      <Encabezado
+        icono={IconoEquipo}
+        color="var(--mod-equipos)"
+        titulo={
+          <span className="flex flex-wrap items-center gap-3">
+            <span className="font-mono">{e.codigo}</span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-normal ${COLOR_ESTADO[e.estadoOperativo]}`}
+            >
+              {ESTADOS_OPERATIVOS[e.estadoOperativo]}
+            </span>
+            {e.estadoMovilizacion !== "MOVILIZADO" && (
+              <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold tracking-normal text-muted">
+                {ESTADOS_MOVILIZACION[e.estadoMovilizacion]}
+              </span>
+            )}
+          </span>
+        }
+        descripcion={
+          <span>
+            {e.categoria}
+            {(e.marca || e.modelo) &&
+              ` · ${[e.marca, e.modelo].filter(Boolean).join(" ")}`}
+            {` · ${actual}`}
+          </span>
+        }
+        acciones={
+          gestiona && (
+            <>
+              {!desmovilizado && (
+                <Suspense fallback={<BotonCargando texto="Editar datos" />}>
+                  <EditarEquipo equipo={e} />
+                </Suspense>
+              )}
+              <BotonMovilizacion
+                equipoId={e.id}
+                codigo={e.codigo}
+                desmovilizado={desmovilizado}
+              />
+            </>
+          )
+        }
+      />
+
+      {desmovilizado && (
+        <p className="mb-6 rounded-xl border border-border bg-surface-2 px-5 py-3.5 text-sm text-muted">
+          Equipo desmovilizado: está en inactivos y conserva su historial. No
+          admite lecturas nuevas mientras no se vuelva a movilizar.
+        </p>
+      )}
+
+      <PestanasEquipo
+        inicial={tab}
+        total={lecturas.length}
+        datos={
+          <section className={`${tarjeta} p-5 sm:p-6`}>
+            <dl className="grid gap-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <Dato etiqueta="Código" valor={e.codigo} mono />
+              <Dato etiqueta="Categoría" valor={e.categoria} />
+              <Dato etiqueta="Ubicación" valor={e.ubicacion ?? "—"} />
+              <Dato etiqueta="Marca" valor={e.marca ?? "—"} />
+              <Dato etiqueta="Modelo" valor={e.modelo ?? "—"} />
+              <Dato etiqueta="N.º de serie" valor={e.numeroSerie ?? "—"} mono />
+              <Dato
+                etiqueta="Estado operativo"
+                valor={ESTADOS_OPERATIVOS[e.estadoOperativo]}
+              />
+              <Dato
+                etiqueta="Movilización"
+                valor={ESTADOS_MOVILIZACION[e.estadoMovilizacion]}
+              />
+              <Dato
+                etiqueta="Código en otro sistema"
+                valor={e.idExterno ?? "—"}
+                mono
+              />
+              <Dato etiqueta="Horómetro actual" valor={actual} mono />
+              <Dato
+                etiqueta="Última lectura"
+                valor={
+                  e.horometroActualEn
+                    ? formatoFechaHora(e.horometroActualEn)
+                    : "—"
+                }
+              />
+            </dl>
+          </section>
+        }
+        horometro={
+          <section className={`${tarjeta} overflow-hidden`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+              <div>
+                <p className="text-sm text-muted">Horómetro actual</p>
+                <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums">
+                  {actual}
+                </p>
+              </div>
+              {!desmovilizado && (registra || corrige) && (
+                <div className="flex flex-wrap items-center gap-4">
+                  {corrige && e.horometroActual > 0 && (
+                    <ModalLectura
+                      equipoId={e.id}
+                      actual={actual}
+                      unidad={unidad}
+                      hoy={hoy}
+                      correccion
+                    />
+                  )}
+                  {registra && (
+                    <ModalLectura
+                      equipoId={e.id}
+                      actual={actual}
+                      unidad={unidad}
+                      hoy={hoy}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+            <TablaLecturas
+              lecturas={lecturas}
+              tipoMedidor={e.tipoMedidor}
+              paginaInicial={pagina}
+            />
+          </section>
+        }
+      />
+    </>
+  );
+}
+
+function Dato({
+  etiqueta,
+  valor,
+  mono,
+}: {
+  etiqueta: string;
+  valor: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{etiqueta}</dt>
+      <dd
+        className={`mt-0.5 truncate font-medium ${mono ? "font-mono tabular-nums" : ""}`}
+      >
+        {valor}
+      </dd>
+    </div>
+  );
+}
+
 
 // Las dos pestañas llegan ya pintadas desde el servidor: cambiar de una a otra no va al servidor.
 export function PestanasEquipo({

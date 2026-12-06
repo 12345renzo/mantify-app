@@ -20,6 +20,10 @@ export const ESTADOS_MOVILIZACION = {
 } as const;
 export type EstadoMovilizacion = keyof typeof ESTADOS_MOVILIZACION;
 
+// Estado final: inactivo = desmovilizado (fuera de la flota). Se calcula, no se guarda.
+export const esActivo = (e: { estadoMovilizacion: EstadoMovilizacion }) =>
+  e.estadoMovilizacion !== "DESMOVILIZADO";
+
 export const ORIGENES_LECTURA = {
   MANUAL: "Manual",
   IMPORTACION: "Importación",

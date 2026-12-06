@@ -1,4 +1,7 @@
-import { exigirPermiso } from "@/modules/identidad/application/acceso";
+import {
+  leerConPermiso,
+  type ActorEntrada,
+} from "@/modules/identidad/application/acceso";
 import { puede } from "@/modules/identidad/domain/permisos";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
@@ -34,20 +37,23 @@ import type {
 
 const invalido = (motivo: string) => err(new DomainError("VALIDATION", motivo));
 
-async function contexto(
-  actor: Actor | null,
+// Acceso, empresa (por RLS, sin esperar su id) y lo que pida `cargar`, todo a la vez.
+async function contexto<T = undefined>(
+  actor: ActorEntrada,
   accion: "leer" | "crear" | "editar",
   repos: Pick<ReposNeumaticos, "lector">,
   recurso: "neumaticos" | "umbrales_neumaticos" = "neumaticos",
+  cargar?: Promise<T>,
 ) {
-  const permiso = exigirPermiso(actor, accion, recurso);
-  if (!permiso.ok) return permiso;
-  const empresaId = permiso.value.empresaId;
-  if (!empresaId) {
-    return err(new DomainError("FORBIDDEN", "usuario sin empresa"));
-  }
-  const empresa = await repos.lector.empresa(empresaId);
-  return ok({ actor: permiso.value, empresaId, empresa });
+  const r = await leerConPermiso(
+    actor,
+    accion,
+    recurso,
+    Promise.all([repos.lector.empresa(null), cargar]),
+  );
+  if (!r.ok) return r;
+  const [empresa, extra] = r.value.datos;
+  return ok({ actor: r.value.actor, empresaId: r.value.empresaId, empresa, extra: extra as T });
 }
 
 function umbralesDe(
@@ -105,19 +111,25 @@ export function evaluar(
 }
 
 export async function listarNeumaticos(
-  actor: Actor | null,
+  actor: ActorEntrada,
   repos: ReposNeumaticos,
   ahora: Date = new Date(),
 ) {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    "neumaticos",
+    Promise.all([
+      repos.lector.neumaticos(),
+      repos.lector.umbrales(),
+      repos.lector.equipos(),
+      repos.lector.categorias(),
+    ]),
+  );
   if (!c.ok) return c;
   const hoy = hoyEn(c.value.empresa.zonaHoraria, ahora);
-  const [lista, umbrales, equipos, categorias] = await Promise.all([
-    repos.lector.neumaticos(),
-    repos.lector.umbrales(),
-    repos.lector.equipos(),
-    repos.lector.categorias(),
-  ]);
+  const [lista, umbrales, equipos, categorias] = c.value.extra;
   const filas = lista.map((n) => evaluar(n, umbrales, hoy));
   const montadas = ordenarPorSalud(
     filas.filter(
@@ -138,23 +150,29 @@ export async function listarNeumaticos(
 }
 
 export async function verEquipoNeumaticos(
-  actor: Actor | null,
+  actor: ActorEntrada,
   equipoId: string,
   repos: ReposNeumaticos,
   ahora: Date = new Date(),
 ) {
-  const c = await contexto(actor, "leer", repos);
-  if (!c.ok) return c;
-  const hoy = hoyEn(c.value.empresa.zonaHoraria, ahora);
-  const [equipos, posiciones, lista, umbrales, motivos, plantillas] =
-    await Promise.all([
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    "neumaticos",
+    Promise.all([
       repos.lector.equipos(),
       repos.lector.posiciones(equipoId),
       repos.lector.neumaticos(),
       repos.lector.umbrales(),
       repos.lector.motivos(),
       repos.lector.plantillas(),
-    ]);
+    ]),
+  );
+  if (!c.ok) return c;
+  const hoy = hoyEn(c.value.empresa.zonaHoraria, ahora);
+  const [equipos, posiciones, lista, umbrales, motivos, plantillas] =
+    c.value.extra;
   const equipo = equipos.find((e) => e.id === equipoId);
   if (!equipo) return err(new DomainError("NOT_FOUND", "equipo no existe"));
   const filas = lista.map((n) => evaluar(n, umbrales, hoy));
@@ -170,20 +188,26 @@ export async function verEquipoNeumaticos(
 }
 
 export async function verNeumatico(
-  actor: Actor | null,
+  actor: ActorEntrada,
   id: string,
   repos: ReposNeumaticos,
   ahora: Date = new Date(),
 ) {
-  const c = await contexto(actor, "leer", repos);
+  const c = await contexto(
+    actor,
+    "leer",
+    repos,
+    "neumaticos",
+    Promise.all([
+      repos.lector.neumaticos(id),
+      repos.lector.umbrales(),
+      repos.lector.eventos(id),
+      repos.lector.mediciones(id),
+    ]),
+  );
   if (!c.ok) return c;
   const hoy = hoyEn(c.value.empresa.zonaHoraria, ahora);
-  const [[n], umbrales, eventos, mediciones] = await Promise.all([
-    repos.lector.neumaticos(id),
-    repos.lector.umbrales(),
-    repos.lector.eventos(id),
-    repos.lector.mediciones(id),
-  ]);
+  const [[n], umbrales, eventos, mediciones] = c.value.extra;
   if (!n) return err(new DomainError("NOT_FOUND", "neumatico no existe"));
   const fila = evaluar(n, umbrales, hoy);
   // La proyección es del plan Pro: solo el ciclo actual y con umbrales.

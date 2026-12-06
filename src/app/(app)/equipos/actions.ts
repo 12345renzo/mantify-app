@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import {
@@ -93,8 +92,7 @@ export async function crearEquipoAction(
     await reposEquipos(),
   );
   if (!r.ok) return { valores, ...errorEquipo(r.error) };
-  // Se queda en la lista: el modal se cierra, sale el aviso y la lista se actualiza.
-  refresh();
+  // Se queda en la lista: el modal se cierra, sale el aviso y la lista se vuelve a pedir (React Query).
   return {
     exito: `Equipo ${datos.data.codigo} creado correctamente.`,
     aviso: true,
@@ -114,7 +112,6 @@ export async function editarEquipoAction(
     await reposEquipos(),
   );
   if (!r.ok) return { valores, ...errorEquipo(r.error) };
-  refresh();
   return {
     exito: `Equipo ${datos.data.codigo} actualizado correctamente.`,
     aviso: true,
@@ -133,7 +130,6 @@ export async function movilizacionAction(
     await reposEquipos(),
   );
   if (!r.ok) return { error: mensajeError(r.error) };
-  refresh();
   return {
     exito:
       datos.data.estado === "DESMOVILIZADO"
@@ -176,7 +172,7 @@ export async function lecturaAction(
   const datos = lecturaSchema.safeParse(valores);
   if (!datos.success) return { errores: primerError(datos.error), valores };
   const r = await registrarLectura(
-    await obtenerActor(),
+    obtenerActor(),
     datos.data,
     await reposEquipos(),
   );
@@ -198,7 +194,6 @@ export async function lecturaAction(
       }),
     };
   }
-  refresh();
   return {
     exito: datos.data.esCorreccion
       ? "Corrección del horómetro registrada correctamente."

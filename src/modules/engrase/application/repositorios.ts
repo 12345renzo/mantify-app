@@ -50,7 +50,8 @@ export type EmpresaEngrase = { zonaHoraria: string; aviso: Umbral };
 export interface LectorEngrase {
   // Solo equipos activos de la empresa de la sesión.
   equipos(equipoId?: string): Promise<EquipoEngrase[]>;
-  empresa(empresaId: string): Promise<EmpresaEngrase>;
+  // null: la del usuario (RLS).
+  empresa(empresaId: string | null): Promise<EmpresaEngrase>;
   // Activos de la empresa.
   grasas(): Promise<{ id: string; nombre: string }[]>;
   plantillas(): Promise<Plantilla[]>;

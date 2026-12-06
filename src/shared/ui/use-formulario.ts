@@ -8,6 +8,7 @@ import {
   type FocusEvent,
   type FormEvent,
 } from "react";
+import type { QueryKey } from "@tanstack/react-query";
 import { useForm, type FieldErrors, type Resolver } from "react-hook-form";
 import type { z } from "zod";
 import { useAccionModal } from "./formulario-modal";
@@ -43,6 +44,7 @@ export function useFormulario<E extends Estado>({
   accion,
   onListo,
   refrescar = false,
+  invalidar,
   validar,
   preparar,
   alInstante = [],
@@ -50,6 +52,8 @@ export function useFormulario<E extends Estado>({
   accion: (previo: E, fd: FormData) => Promise<E>;
   onListo: () => void;
   refrescar?: boolean;
+  // Llaves de React Query que esta escritura deja viejas (ver useAccionModal).
+  invalidar?: readonly QueryKey[];
   validar?: (fd: FormData) => Errores;
   // Después de validar y antes de enviar (p. ej. comprimir fotos: así no se suben si algo falla).
   preparar?: (fd: FormData) => Promise<FormData>;
@@ -65,6 +69,7 @@ export function useFormulario<E extends Estado>({
     accion,
     onListo,
     refrescar,
+    invalidar,
   );
 
   const resolver: Resolver = async () => {

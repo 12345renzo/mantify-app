@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useActionState, useState } from "react";
 import { avisar } from "./avisos";
 import { boton } from "./estilos";
@@ -25,17 +26,26 @@ export function useModal() {
 // Server action que cierra el modal cuando sale bien.
 // `refrescar`: la acción no llama a refresh() en el servidor (eso hace esperar al modal hasta que se
 // vuelve a armar toda la página); el modal se cierra al guardar y la página se actualiza por detrás.
+// `invalidar`: llaves de React Query que la escritura deja viejas; se vuelven a pedir por detrás, sin
+// re-pintar la página (para pantallas que leen con useSuspenseQuery).
 export function useAccionModal<E extends Estado>(
   accion: (previo: E, fd: FormData) => Promise<E>,
   onListo: () => void,
   refrescar = false,
+  invalidar: readonly QueryKey[] = [],
 ) {
   const router = useRouter();
+  const cache = useQueryClient();
   return useActionState<E, FormData>(async (previo, fd) => {
     const r = await accion(previo, fd);
     if (r.exito) {
       onListo();
       if (r.aviso) avisar(r.exito);
+      // Fuera de la transición de la action: dentro, React esperaba a que terminaran los GET para cerrar
+      // el modal (medido: +0,4 s).
+      setTimeout(() => {
+        for (const queryKey of invalidar) void cache.invalidateQueries({ queryKey });
+      });
       if (r.ir) router.push(r.ir);
       else if (refrescar) router.refresh();
     }

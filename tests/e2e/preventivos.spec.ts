@@ -86,11 +86,12 @@ test("programar → alerta → importar sin duplicar → ejecutar con cruce de m
       `${EQUIPO};${plan};PM3;${dia(12)};Taller Externo SAC\n` +
       `=HYPERLINK("x");${plan};PM3;${dia(20)};${TECNICO}\n`,
   );
+  // Una sola entrada: «Listo» hace router.refresh() y un goto encima lo cancela Firefox (NS_BINDING_ABORTED).
+  await ir(page, "/preventivos");
   for (const [creados, omitidos] of [
     ["1", "1"],
     ["0", "2"],
   ]) {
-    await ir(page, "/preventivos");
     await page.getByRole("button", { name: "Importar CSV" }).click();
     dlg = page.getByRole("dialog", { name: "Importar preventivos desde CSV" });
     await dlg.locator('input[type="file"]').setInputFiles({
@@ -100,8 +101,9 @@ test("programar → alerta → importar sin duplicar → ejecutar con cruce de m
     });
     await dlg.getByRole("button", { name: "Importar" }).click();
     await expect(dlg.getByText("creados")).toBeVisible();
+    // La tarjeta más interna que tiene ese rótulo exacto; su primer párrafo es la cifra.
     const cifra = (t: string) =>
-      dlg.locator("div", { hasText: t }).locator("p").first();
+      dlg.locator("div").filter({ has: page.getByText(t, { exact: true }) }).last().locator("p").first();
     await expect(cifra("creados")).toHaveText(creados);
     await expect(cifra("ya existían")).toHaveText(omitidos);
     await expect(cifra("con error")).toHaveText("1");

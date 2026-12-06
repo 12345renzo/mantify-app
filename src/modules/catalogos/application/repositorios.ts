@@ -9,7 +9,8 @@ export type Elemento = {
 };
 
 export interface CatalogosRepositorio {
-  listar(catalogo: CodigoCatalogo, empresaId: string): Promise<Elemento[]>;
+  // null: la del usuario (RLS).
+  listar(catalogo: CodigoCatalogo, empresaId: string | null): Promise<Elemento[]>;
   crear(
     catalogo: CodigoCatalogo,
     empresaId: string,
