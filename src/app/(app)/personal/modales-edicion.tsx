@@ -15,6 +15,7 @@ import { campo } from "@/shared/ui/estilos";
 import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
 import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
+import { INVALIDA_PERSONAL } from "@/modules/identidad/ui/personal-cache";
 import {
   cambiarRolAction,
   editarPersonaAction,
@@ -80,6 +81,7 @@ function FormPersona({
 }) {
   const f = useFormulario<EstadoIdentidad>({
     accion: editarPersonaAction,
+    invalidar: INVALIDA_PERSONAL,
     onListo: onCerrar,
     validar: (fd) => erroresZod(personaSchema, valoresDe(fd, CAMPOS_PERSONA)),
   });
@@ -148,6 +150,7 @@ function FormRol({
 }) {
   const f = useFormulario<EstadoIdentidad>({
     accion: cambiarRolAction,
+    invalidar: INVALIDA_PERSONAL,
     onListo: onCerrar,
     validar: (fd) =>
       erroresZod(cambiarRolSchema, valoresDe(fd, ["cuentaId", "rol"])),

@@ -11,6 +11,7 @@ import { formatoMoneda } from "@/shared/ui/formato";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
 import { useFormulario } from "@/shared/ui/use-formulario";
+import { INVALIDA_EMPRESAS } from "@/modules/plataforma/ui/empresas-cache";
 import { crearEmpresaAction, type EstadoFormulario } from "./actions";
 import { CamposEmpresa, prepararLogo, validarEmpresa } from "./campos-empresa";
 
@@ -57,6 +58,7 @@ function NuevaEmpresaForm({
   const f = useFormulario<EstadoFormulario>({
     accion: crearEmpresaAction,
     onListo: onCerrar,
+    invalidar: INVALIDA_EMPRESAS,
     validar: (fd) => validarEmpresa(crearEmpresaSchema, CAMPOS_EMPRESA, fd),
     preparar: prepararLogo,
   });

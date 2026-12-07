@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { avisar } from "@/shared/ui/avisos";
+import { useState } from "react";
 import { boton } from "@/shared/ui/estilos";
+import { useAccionModal } from "@/shared/ui/formulario-modal";
+import { INVALIDA_PERSONAL } from "./personal-cache";
 import { Modal } from "@/shared/ui/modal";
 
-type Estado = { error?: string; exito?: string };
+type Estado = { error?: string; exito?: string; aviso?: boolean };
 
 // Dar de baja o devolver a la cuadrilla: siempre con un modal de confirmación.
 export function BotonPersona({
@@ -74,16 +75,11 @@ function Formulario({
   baja: boolean;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useActionState(
-    async (previo: Estado, fd: FormData) => {
-      const r = await accion(previo, fd);
-      if (r.exito) {
-        onCerrar();
-        avisar(r.exito);
-      }
-      return r;
-    },
-    {},
+  const [estado, enviar, pendiente] = useAccionModal(
+    accion,
+    onCerrar,
+    false,
+    INVALIDA_PERSONAL,
   );
   return (
     <form action={enviar}>

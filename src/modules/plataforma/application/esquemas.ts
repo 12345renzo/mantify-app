@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { sanearBusqueda, valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
+import { ESTADOS_MEMBRESIA } from "../domain/estado-membresia";
 
 // Texto opcional de formulario: "" llega como null.
 const opcional = (max: number) =>
@@ -68,3 +70,30 @@ export const cambiarPrecioSchema = z.object({
     .multipleOf(0.01, "Máximo dos decimales."),
 });
 export type CambiarPrecioEntrada = z.output<typeof cambiarPrecioSchema>;
+
+// Lista de empresas (tabla compartida). Un valor raro cae en su valor por defecto.
+export const consultaEmpresasSchema = z.object({
+  q: z
+    .string()
+    .transform((v) => sanearBusqueda(v) ?? "")
+    .catch(""),
+  estado: z.enum(ESTADOS_MEMBRESIA).optional().catch(undefined),
+  plan: z.uuid().optional().catch(undefined),
+  pagina: z.coerce.number().int().min(1).max(100_000).catch(1),
+  orden: z.enum(["nombre", "vence", "estado"]).catch("nombre"),
+  dir: z.enum(["asc", "desc"]).catch("asc"),
+});
+export type ConsultaEmpresas = z.output<typeof consultaEmpresasSchema>;
+export const CLAVES_CONSULTA_EMPRESAS = Object.keys(consultaEmpresasSchema.shape);
+
+export const leerConsultaEmpresas = (f: ParamsUrl | URLSearchParams): ConsultaEmpresas =>
+  consultaEmpresasSchema.parse(valoresUrl(f));
+
+const POR_DEFECTO = consultaEmpresasSchema.parse({});
+export function consultaEmpresasAParams(k: ConsultaEmpresas): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(k)
+      .filter(([c, x]) => x !== undefined && x !== "" && x !== POR_DEFECTO[c as keyof ConsultaEmpresas])
+      .map(([c, x]) => [c, String(x)]),
+  );
+}

@@ -67,7 +67,8 @@ function fakes(equipo: Partial<EquipoParaLectura> = {}) {
             ...equipo,
           })
         : err(new DomainError("NOT_FOUND", "no")),
-    importar: async () => ok([]),
+    importar: async () =>
+      ok({ filas: [], categoriasCreadas: [], ubicacionesCreadas: [] }),
     insertarLectura: async (d) => (
       log.push(`lectura:${d.valor}:${d.esCorreccion}:${d.motivo}`),
       ok(undefined)
@@ -296,7 +297,12 @@ describe("casos de uso de equipos", () => {
 
   it("actor como promesa (lee el equipo en paralelo): sin sesión o técnico no escribe nada", async () => {
     const f = fakes();
-    const sin = await registrarLectura(Promise.resolve(null), lectura, f, AHORA);
+    const sin = await registrarLectura(
+      Promise.resolve(null),
+      lectura,
+      f,
+      AHORA,
+    );
     expect(!sin.ok && sin.error.code).toBe("UNAUTHENTICATED");
     const tec = await registrarLectura(
       Promise.resolve(actor("TECNICO")),
@@ -307,7 +313,14 @@ describe("casos de uso de equipos", () => {
     expect(!tec.ok && tec.error.code).toBe("FORBIDDEN");
     expect(f.log).toEqual([]);
     expect(
-      (await registrarLectura(Promise.resolve(actor("PLANIFICADOR")), lectura, f, AHORA)).ok,
+      (
+        await registrarLectura(
+          Promise.resolve(actor("PLANIFICADOR")),
+          lectura,
+          f,
+          AHORA,
+        )
+      ).ok,
     ).toBe(true);
   });
 });
@@ -340,7 +353,9 @@ describe("consulta de la lista (tabla compartida)", () => {
   });
 
   it("la búsqueda llega saneada (va dentro del or() de PostgREST)", () => {
-    expect(leerConsultaEquipos({ q: " cat,codigo.eq.x)% " }).q).toBe("catcodigo.eq.x");
+    expect(leerConsultaEquipos({ q: " cat,codigo.eq.x)% " }).q).toBe(
+      "catcodigo.eq.x",
+    );
     expect(leerConsultaEquipos({ q: "x".repeat(60) }).q).toHaveLength(40);
   });
 
@@ -360,12 +375,19 @@ describe("consulta de la lista (tabla compartida)", () => {
 
   it("listarEquiposPagina: sin sesión, sin empresa o sin permiso (técnico) no devuelve datos", async () => {
     const lector = {
-      pagina: async () => ({ filas: [{ id: EQ }], total: 1, pagina: 1, categorias: [] }),
+      pagina: async () => ({
+        filas: [{ id: EQ }],
+        total: 1,
+        pagina: 1,
+        categorias: [],
+      }),
     } as unknown as LectorEquipos;
     const c = leerConsultaEquipos({});
     const sin = await listarEquiposPagina(null, c, { lector });
     expect(!sin.ok && sin.error.code).toBe("UNAUTHENTICATED");
-    const sa = await listarEquiposPagina(actor("SUPERADMIN", null), c, { lector });
+    const sa = await listarEquiposPagina(actor("SUPERADMIN", null), c, {
+      lector,
+    });
     expect(sa.ok).toBe(false);
     const tec = await listarEquiposPagina(actor("TECNICO"), c, { lector });
     expect(!tec.ok && tec.error.code).toBe("FORBIDDEN");

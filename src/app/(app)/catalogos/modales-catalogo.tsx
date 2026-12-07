@@ -9,6 +9,10 @@ import {
   useAccionModal as useAccion,
   useModal,
 } from "@/shared/ui/formulario-modal";
+import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
+import { esquemaElemento } from "@/modules/catalogos/application/esquemas";
+import type { OpcionCategoria } from "@/modules/catalogos/application/repositorios";
+import { INVALIDA_CATALOGO } from "@/modules/catalogos/ui/catalogos-cache";
 import { Modal } from "@/shared/ui/modal";
 import {
   CATALOGOS,
@@ -20,7 +24,7 @@ import type { Elemento } from "@/modules/catalogos/application/repositorios";
 
 const enlace = "text-sm font-semibold hover:underline";
 
-export type OpcionCategoria = { id: string; nombre: string; activo: boolean };
+export type { OpcionCategoria };
 
 export function ModalElemento({
   catalogo,
@@ -52,6 +56,7 @@ export function ModalElemento({
       <Modal
         abierto={m.abierto}
         onCerrar={m.cerrar}
+        confirmarSalida
         titulo={elemento ? `Editar ${def.singular}` : `Nuevo: ${def.singular}`}
         descripcion={def.descripcion}
       >
@@ -79,10 +84,14 @@ function FormElemento({
   onCerrar: () => void;
 }) {
   const def = CATALOGOS[catalogo];
-  const [estado, enviar, pendiente] = useAccion(
-    guardarElementoAction,
-    onCerrar,
-  );
+  // Mismo Zod que la action (esquemaElemento del catálogo); el servidor vuelve a validar todo.
+  const f = useFormulario({
+    accion: guardarElementoAction,
+    onListo: onCerrar,
+    invalidar: INVALIDA_CATALOGO,
+    validar: (fd) => erroresZod(esquemaElemento(catalogo), Object.fromEntries(fd)),
+  });
+  const { estado, pendiente } = f;
   const v =
     estado.valores ??
     Object.fromEntries(
@@ -91,11 +100,11 @@ function FormElemento({
         elemento?.valores[c.clave]?.toString() ?? "",
       ]),
     );
-  const e = estado.errores ?? {};
+  const e = f.errores;
   // Valor elegido en cada lista: algunos campos solo aparecen según ella.
   const [sel, setSel] = useState<Record<string, string>>(v);
   return (
-    <form action={enviar} noValidate>
+    <form {...f.form}>
       <input type="hidden" name="catalogo" value={catalogo} />
       <input type="hidden" name="id" value={elemento?.id ?? ""} />
       <div className="grid gap-5 p-6 sm:grid-cols-2">
@@ -213,7 +222,9 @@ function CampoFormulario({
         </select>
       )}
       {error ? (
-        <p className="mt-1.5 text-sm text-bad">{error}</p>
+        <p data-error role="alert" className="mt-1.5 text-sm text-bad">
+          {error}
+        </p>
       ) : (
         ayuda && <p className="mt-1.5 text-xs text-muted">{ayuda}</p>
       )}
@@ -270,7 +281,12 @@ function FormActivo({
   elemento: Elemento;
   onCerrar: () => void;
 }) {
-  const [estado, enviar, pendiente] = useAccion(cambiarActivoAction, onCerrar);
+  const [estado, enviar, pendiente] = useAccion(
+    cambiarActivoAction,
+    onCerrar,
+    false,
+    INVALIDA_CATALOGO,
+  );
   const desactivar = elemento.activo;
   return (
     <form action={enviar}>

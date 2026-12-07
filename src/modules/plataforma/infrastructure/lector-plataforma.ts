@@ -1,4 +1,6 @@
 import "server-only";
+import { POR_PAGINA_TABLA } from "@/shared/kernel/pagina";
+import { paginaSegura } from "@/shared/supabase/pagina";
 import { hoyEn } from "@/shared/kernel/fechas";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { SupabaseServidor } from "@/shared/supabase/server";
@@ -34,6 +36,47 @@ const aPlan = (p: FilaPlan): Plan => ({
 const aEstado = (v: string | null): EstadoMembresia =>
   ESTADOS_MEMBRESIA.find((e) => e === v) ?? "INACTIVA";
 
+const COLUMNAS_EMPRESA =
+  "empresa_id, nombre, ruc, razon_social, correo_contacto, logo_ruta, plan_id, estado, fecha_inicio, fecha_fin, dias_gracia, motivo_inactivacion, cuentas";
+
+type FilaEmpresa = {
+  empresa_id: string | null;
+  nombre: string | null;
+  ruc: string | null;
+  razon_social: string | null;
+  correo_contacto: string | null;
+  logo_ruta: string | null;
+  plan_id: string | null;
+  estado: string | null;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  dias_gracia: number | null;
+  motivo_inactivacion: string | null;
+  cuentas: number | null;
+};
+
+// Una fila de v_empresas_estado (todas sus columnas son nullable por ser vista).
+const aEmpresa = (f: FilaEmpresa): EmpresaResumen[] =>
+  f.empresa_id && f.nombre && f.ruc && f.plan_id
+    ? [
+        {
+          id: f.empresa_id,
+          nombre: f.nombre,
+          ruc: f.ruc,
+          razonSocial: f.razon_social,
+          correoContacto: f.correo_contacto,
+          tieneLogo: !!f.logo_ruta,
+          planId: f.plan_id,
+          estado: aEstado(f.estado),
+          fechaInicio: f.fecha_inicio,
+          fechaFin: f.fecha_fin,
+          diasGracia: f.dias_gracia ?? 0,
+          motivoInactivacion: f.motivo_inactivacion,
+          cuentas: f.cuentas ?? 0,
+        },
+      ]
+    : [];
+
 const COLUMNAS_PLAN = "id, codigo, nombre, max_accesos, precio_mensual, moneda";
 
 // Planes activos. Sirve igual con sesión de superadmin o con el cliente público.
@@ -54,38 +97,34 @@ export function crearLectorPlataforma(db: SupabaseServidor): LectorPlataforma {
     listarPlanes: () => leerPlanesActivos(db),
 
     async listarEmpresas(): Promise<EmpresaResumen[]> {
-      const [vista, contacto] = await Promise.all([
-        db.from("v_empresas_estado").select("*").order("nombre").limit(500),
-        db
-          .from("empresas")
-          .select("id, razon_social, correo_contacto, logo_ruta")
-          .limit(500),
-      ]);
-      if (vista.error) throw aDomainError(vista.error);
-      if (contacto.error) throw aDomainError(contacto.error);
-      const datos = new Map(contacto.data.map((c) => [c.id, c]));
-      return vista.data.flatMap((f) =>
-        f.empresa_id && f.nombre && f.ruc && f.plan_id
-          ? [
-              {
-                id: f.empresa_id,
-                nombre: f.nombre,
-                ruc: f.ruc,
-                razonSocial: datos.get(f.empresa_id)?.razon_social ?? null,
-                correoContacto:
-                  datos.get(f.empresa_id)?.correo_contacto ?? null,
-                tieneLogo: !!datos.get(f.empresa_id)?.logo_ruta,
-                planId: f.plan_id,
-                estado: aEstado(f.estado),
-                fechaInicio: f.fecha_inicio,
-                fechaFin: f.fecha_fin,
-                diasGracia: f.dias_gracia ?? 0,
-                motivoInactivacion: f.motivo_inactivacion,
-                cuentas: f.cuentas ?? 0,
-              },
-            ]
-          : [],
-      );
+      const { data, error } = await db
+        .from("v_empresas_estado")
+        .select(COLUMNAS_EMPRESA)
+        .order("nombre")
+        .limit(500);
+      if (error) throw aDomainError(error);
+      return data.flatMap(aEmpresa);
+    },
+
+    async empresasPagina(k) {
+      const consultar = (pagina: number) => {
+        let q = db.from("v_empresas_estado").select(COLUMNAS_EMPRESA, { count: "exact" });
+        if (k.estado) q = q.eq("estado", k.estado);
+        if (k.plan) q = q.eq("plan_id", k.plan);
+        // k.q ya viene saneada (sanearBusqueda en el schema).
+        if (k.q) q = q.or(`nombre.ilike.%${k.q}%,ruc.ilike.%${k.q}%`);
+        const asc = k.dir === "asc";
+        if (k.orden === "vence") q = q.order("fecha_fin", { ascending: asc, nullsFirst: false });
+        if (k.orden === "estado") q = q.order("estado", { ascending: asc });
+        const desde = (pagina - 1) * POR_PAGINA_TABLA;
+        return q
+          .order("nombre", { ascending: k.orden !== "nombre" || asc })
+          .order("empresa_id")
+          .range(desde, desde + POR_PAGINA_TABLA - 1);
+      };
+      const r = await paginaSegura(consultar, k.pagina);
+      if (r.error) throw aDomainError(r.error);
+      return { filas: (r.data ?? []).flatMap(aEmpresa), total: r.count ?? 0, pagina: r.pagina };
     },
 
     async obtenerEmpresa(id: string): Promise<DetalleEmpresa | null> {

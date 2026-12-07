@@ -16,10 +16,37 @@ export const CODIGOS_CATALOGO = [
 
 export type CodigoCatalogo = (typeof CODIGOS_CATALOGO)[number];
 
-// Los que salen como pestañas en Catálogos. Cargos tiene su propio módulo (solo el planificador).
-export const EN_CATALOGOS: readonly CodigoCatalogo[] = CODIGOS_CATALOGO.filter(
-  (c) => c !== "cargos",
-);
+// Cómo se agrupan en la pantalla de Catálogos y Cargos (por el módulo que los usa). Cubre CODIGOS_CATALOGO.
+export const GRUPOS_CATALOGO = [
+  { titulo: "Flota", catalogos: ["ubicaciones", "categorias_equipo"] },
+  {
+    titulo: "Mantenimiento",
+    catalogos: [
+      "sistemas_mantenimiento",
+      "motivos_parada",
+      "nombres_plan_preventivo",
+      "plantillas_actividades",
+    ],
+  },
+  {
+    titulo: "Engrase",
+    catalogos: ["tipos_grasa", "plantillas_puntos_engrase"],
+  },
+  {
+    titulo: "Neumáticos",
+    catalogos: ["motivos_retiro_neumatico", "plantillas_disposicion_neumatico"],
+  },
+  { titulo: "Personal", catalogos: ["cargos"] },
+] as const satisfies readonly {
+  titulo: string;
+  catalogos: readonly CodigoCatalogo[];
+}[];
+
+// Los cargos solo los ven planificador (edita) y gerente (consulta); los demás catálogos, todos los roles
+// de la empresa (los usan en sus formularios).
+export const ROLES_CARGOS: readonly string[] = ["PLANIFICADOR", "GERENTE"];
+export const puedeVerCatalogo = (c: CodigoCatalogo, rol: string | null) =>
+  c !== "cargos" || ROLES_CARGOS.includes(rol ?? "");
 
 export type Campo =
   | {
@@ -345,3 +372,15 @@ export function esCatalogo(valor: unknown): valor is CodigoCatalogo {
 // Campos que entran por formulario (los derivados los pone la base).
 export const camposEditables = (def: DefCatalogo) =>
   def.campos.filter((c) => c.tipo !== "derivado");
+
+// Opciones de un campo de lista de un catálogo (p. ej. el tipo de ubicación), para quien las necesite fuera
+// del formulario (la plantilla de importación). Una sola fuente: la definición del catálogo.
+export function opcionesDe(
+  c: CodigoCatalogo,
+  clave: string,
+): Record<string, string> {
+  const campo = CATALOGOS[c].campos.find((x) => x.clave === clave);
+  if (campo?.tipo !== "opciones")
+    throw new Error(`${c}.${clave} no es un campo de opciones`);
+  return campo.opciones;
+}

@@ -101,9 +101,10 @@ const LEYENDA: { estado: EstadoMembresia; tono: string }[] = [
 ];
 
 async function ResumenEmpresas() {
-  const actor = await exigirSuperadminEnPagina();
+  // Acceso y lectura a la vez: solo se usa si es superadmin.
+  const acceso = exigirSuperadminEnPagina();
   const { lector } = await reposPlataforma();
-  const r = await listarEmpresas(actor, lector);
+  const [, r] = await Promise.all([acceso, listarEmpresas(acceso, lector)]);
   if (!r.ok) throw r.error;
   const empresas = r.value;
   const hoy = hoyEn("America/Lima");

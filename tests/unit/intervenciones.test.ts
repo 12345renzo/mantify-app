@@ -5,7 +5,12 @@ import { pdfF40 } from "@/modules/intervenciones/application/pdf-f40";
 import { armarVistaPrevia } from "@/modules/intervenciones/application/vista-previa";
 import { describe, expect, it } from "vitest";
 import { puede } from "@/modules/identidad/domain/permisos";
-import { diaPorDefecto, filtrar, resumen, tiraSemana } from "@/modules/intervenciones/domain/listado";
+import {
+  diaPorDefecto,
+  filtrar,
+  resumen,
+  tiraSemana,
+} from "@/modules/intervenciones/domain/listado";
 import {
   horasRealesValidas,
   puedeCorregir,
@@ -114,33 +119,38 @@ describe("revisión de la parada", () => {
     expect(revisarIntervencion(base, [])).toEqual([]);
   });
   it("salida igual o anterior a la parada bloquea", () => {
-    expect(codigos(revisarIntervencion({ ...base, fin: base.inicio }, []))).toEqual([
-      "SALIDA_ANTES!",
-    ]);
+    expect(
+      codigos(revisarIntervencion({ ...base, fin: base.inicio }, [])),
+    ).toEqual(["SALIDA_ANTES!"]);
   });
   it("horómetro de salida igual o menos de 1 sobre la parada bloquea", () => {
-    expect(codigos(revisarIntervencion({ ...base, horometroFin: 100 }, []))).toEqual([
-      "HOROMETRO_BAJA!",
-    ]);
-    expect(codigos(revisarIntervencion({ ...base, horometroFin: 100.5 }, []))).toEqual([
-      "HOROMETRO_BAJA!",
-    ]);
+    expect(
+      codigos(revisarIntervencion({ ...base, horometroFin: 100 }, [])),
+    ).toEqual(["HOROMETRO_BAJA!"]);
+    expect(
+      codigos(revisarIntervencion({ ...base, horometroFin: 100.5 }, [])),
+    ).toEqual(["HOROMETRO_BAJA!"]);
     expect(revisarIntervencion({ ...base, horometroFin: 101 }, [])).toEqual([]);
   });
   it("en equipos por horas la diferencia no pasa de 24; en km no hay tope", () => {
     const horas = { ...base, medidor: "HORAS" as const };
-    expect(codigos(revisarIntervencion({ ...horas, horometroFin: 125 }, []))).toEqual([
-      "HOROMETRO_DIFERENCIA_MAXIMA!",
-    ]);
-    expect(revisarIntervencion({ ...horas, horometroFin: 124 }, [])).toEqual([]);
     expect(
-      revisarIntervencion({ ...base, medidor: "KILOMETROS", horometroFin: 500 }, []),
+      codigos(revisarIntervencion({ ...horas, horometroFin: 125 }, [])),
+    ).toEqual(["HOROMETRO_DIFERENCIA_MAXIMA!"]);
+    expect(revisarIntervencion({ ...horas, horometroFin: 124 }, [])).toEqual(
+      [],
+    );
+    expect(
+      revisarIntervencion(
+        { ...base, medidor: "KILOMETROS", horometroFin: 500 },
+        [],
+      ),
     ).toEqual([]);
   });
   it("horómetro de salida menor bloquea", () => {
-    expect(codigos(revisarIntervencion({ ...base, horometroFin: 99 }, []))).toEqual([
-      "HOROMETRO_BAJA!",
-    ]);
+    expect(
+      codigos(revisarIntervencion({ ...base, horometroFin: 99 }, [])),
+    ).toEqual(["HOROMETRO_BAJA!"]);
   });
   it("duplicado (mismo equipo, motivo y hora) bloquea; otro motivo no es duplicado", () => {
     const otra = {
@@ -154,9 +164,9 @@ describe("revisión de la parada", () => {
       "DUPLICADO!",
       "CRUCE",
     ]);
-    expect(codigos(revisarIntervencion(base, [{ ...otra, motivo: "PM1" }]))).toEqual([
-      "CRUCE",
-    ]);
+    expect(
+      codigos(revisarIntervencion(base, [{ ...otra, motivo: "PM1" }])),
+    ).toEqual(["CRUCE"]);
   });
   it("cruce: se avisa sin bloquear; otro equipo, contigua o la misma parada no cuentan", () => {
     const o = {
@@ -177,7 +187,9 @@ describe("revisión de la parada", () => {
     // Abierta (sin fin) se cruza con todo lo posterior a su inicio.
     expect(
       codigos(
-        revisarIntervencion(base, [{ ...o, inicio: "2026-11-01T00:00", fin: null }]),
+        revisarIntervencion(base, [
+          { ...o, inicio: "2026-11-01T00:00", fin: null },
+        ]),
       ),
     ).toEqual(["CRUCE"]);
   });
@@ -191,9 +203,10 @@ describe("revisión de la parada", () => {
     };
     expect(
       codigos(
-        revisarIntervencion({ ...base, fin: "2026-11-19T07:00", horometroFin: 1 }, [
-          otra,
-        ]),
+        revisarIntervencion(
+          { ...base, fin: "2026-11-19T07:00", horometroFin: 1 },
+          [otra],
+        ),
       ),
     ).toEqual(["SALIDA_ANTES!", "HOROMETRO_BAJA!", "DUPLICADO!"]);
   });
@@ -423,7 +436,11 @@ describe("exportación: mismas filas que la consulta", () => {
 
   it("PDF del día: formato del modelo, resumen y texto escapado", () => {
     const pdf = Buffer.from(
-      pdfDiario({ empresa: "Minera <Sur>", emitidoPor: "Ana Pérez" }, "2026-11-19", filas),
+      pdfDiario(
+        { empresa: "Minera <Sur>", emitidoPor: "Ana Pérez" },
+        "2026-11-19",
+        filas,
+      ),
     ).toString("latin1");
     expect(pdf.startsWith("%PDF")).toBe(true);
     expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
@@ -444,13 +461,18 @@ describe("exportación: mismas filas que la consulta", () => {
       expect(pdf, t).toContain(textoPdf(t));
     }
     // Cada intervención con su encabezado (ordenadas por hora) y el texto escapado.
-    expect(pdf).toContain(textoPdf("1. EQ-1 Camión | MCI | No planificada").slice(1, -1));
+    expect(pdf).toContain(
+      textoPdf("1. EQ-1 Camión | MCI | No planificada").slice(1, -1),
+    );
     expect(pdf).toContain("Taller \\(Pérez\\) & Hijos".replace("é", "\xe9"));
   });
 
   it("PDF del día con muchas intervenciones: varias páginas y el xref apunta a cada objeto", () => {
     const muchas = Array.from({ length: 120 }, (_, i) =>
-      intervencion({ id: String(i), codigo: `ST-${String(i).padStart(6, "0")}` }),
+      intervencion({
+        id: String(i),
+        codigo: `ST-${String(i).padStart(6, "0")}`,
+      }),
     );
     const pdf = Buffer.from(
       pdfDiario({ empresa: "X", emitidoPor: null }, "2026-11-19", muchas),
@@ -504,7 +526,10 @@ const actor = (rol: string): Actor => ({
 });
 
 function repos(
-  opciones: { otras?: Intervencion[]; detalle?: IntervencionDetalle | null } = {},
+  opciones: {
+    otras?: Intervencion[];
+    detalle?: IntervencionDetalle | null;
+  } = {},
 ) {
   const llamadas: string[] = [];
   const filtros: unknown[] = [];
@@ -549,7 +574,9 @@ function repos(
         tiposGrasa: [],
       }),
       motivo: async (id) =>
-        id === "m-mci" ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false } : null,
+        id === "m-mci"
+          ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false }
+          : null,
       nombreEmpresa: async () => "Minera Sur",
       catalogosPdf: async () => ({ motivos: [], sistemas: [] }),
       urls: async () => ({}),
@@ -617,6 +644,7 @@ function repos(
       },
     },
     excel: {
+      leerHojas: async () => ok([]),
       leer: async () =>
         ok([
           [
@@ -709,7 +737,13 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(f.ok || f.error.message).toBe("fecha_futura");
-    const c = await iniciarIntervencion(actor("TECNICO"), inicio(), [], r, AHORA);
+    const c = await iniciarIntervencion(
+      actor("TECNICO"),
+      inicio(),
+      [],
+      r,
+      AHORA,
+    );
     expect(c.ok || c.error.message).toBe("cruce");
     const s = await iniciarIntervencion(
       actor("TECNICO"),
@@ -724,7 +758,9 @@ describe("casos de uso", () => {
 
   it("iniciar: duplicado bloquea aunque se confirme; el gerente no registra", async () => {
     const { r } = repos({
-      otras: [intervencion({ inicio: "2026-11-19T08:00", fin: "2026-11-19T09:00" })],
+      otras: [
+        intervencion({ inicio: "2026-11-19T08:00", fin: "2026-11-19T09:00" }),
+      ],
     });
     const d = await iniciarIntervencion(
       actor("SUPERVISOR"),
@@ -734,7 +770,13 @@ describe("casos de uso", () => {
       AHORA,
     );
     expect(d.ok || d.error.message).toBe("duplicado");
-    const g = await iniciarIntervencion(actor("GERENTE"), inicio(), [], r, AHORA);
+    const g = await iniciarIntervencion(
+      actor("GERENTE"),
+      inicio(),
+      [],
+      r,
+      AHORA,
+    );
     expect(g.ok || g.error.code).toBe("FORBIDDEN");
   });
 
@@ -898,29 +940,59 @@ describe("acceso a intervenciones", () => {
 
   it("corrige quien la creó o su responsable; el supervisor asignado no; el planificador sí", () => {
     const i = { creadoPor: "u-1", responsableId: "p-2" };
-    const yo = (id: string, rol: string, personaId: string | null) => ({ id, rol, personaId });
+    const yo = (id: string, rol: string, personaId: string | null) => ({
+      id,
+      rol,
+      personaId,
+    });
     expect(puedeCorregir(yo("u-1", "TECNICO", "p-1"), i)).toBe(true);
     expect(puedeCorregir(yo("u-9", "TECNICO", "p-2"), i)).toBe(true);
     expect(puedeCorregir(yo("u-9", "TECNICO", "p-9"), i)).toBe(false);
     expect(puedeCorregir(yo("u-8", "SUPERVISOR", "p-8"), i)).toBe(false);
     expect(puedeCorregir(yo("u-7", "PLANIFICADOR", "p-7"), i)).toBe(true);
     expect(puedeCorregir(yo("u-6", "GERENTE", "p-6"), i)).toBe(false);
-    expect(puedeCorregir(yo("u-1", "TECNICO", null), { creadoPor: null, responsableId: null })).toBe(false);
+    expect(
+      puedeCorregir(yo("u-1", "TECNICO", null), {
+        creadoPor: null,
+        responsableId: null,
+      }),
+    ).toBe(false);
   });
 });
 
 describe("V°B° y tiempo real", () => {
-  const i = { creadoPor: "u-t", responsableId: "p-t", supervisorId: "u-s1", vbEstado: "PENDIENTE" };
-  const yo = (id: string, rol: string, personaId: string) => ({ id, rol, personaId });
+  const i = {
+    creadoPor: "u-t",
+    responsableId: "p-t",
+    supervisorId: "u-s1",
+    vbEstado: "PENDIENTE",
+  };
+  const yo = (id: string, rol: string, personaId: string) => ({
+    id,
+    rol,
+    personaId,
+  });
   it("valida el supervisor asignado o el planificador; nunca lo propio ni lo que no está pendiente", () => {
     expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), i)).toBe(true);
     expect(puedeValidar(yo("u-s2", "SUPERVISOR", "p-s2"), i)).toBe(false);
     expect(puedeValidar(yo("u-p", "PLANIFICADOR", "p-p"), i)).toBe(true);
     expect(puedeValidar(yo("u-t", "TECNICO", "p-t"), i)).toBe(false);
-    expect(puedeValidar(yo("u-p", "PLANIFICADOR", "p-p"), { ...i, creadoPor: "u-p" })).toBe(false);
+    expect(
+      puedeValidar(yo("u-p", "PLANIFICADOR", "p-p"), {
+        ...i,
+        creadoPor: "u-p",
+      }),
+    ).toBe(false);
     expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-t"), i)).toBe(false);
-    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), { ...i, vbEstado: "OBSERVADO" })).toBe(false);
-    expect(puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), { ...i, vbEstado: null })).toBe(false);
+    expect(
+      puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), {
+        ...i,
+        vbEstado: "OBSERVADO",
+      }),
+    ).toBe(false);
+    expect(
+      puedeValidar(yo("u-s1", "SUPERVISOR", "p-s1"), { ...i, vbEstado: null }),
+    ).toBe(false);
   });
   it("tiempo real: mayor que cero y no más que el tiempo entre fechas", () => {
     expect(horasRealesValidas(1.5, 2)).toBe(true);
@@ -979,7 +1051,12 @@ describe("F-40: registrar, editar y V°B°", () => {
     const x = repos();
     const base = await x.r.lector.opciones();
     const contexto = (tieneFirma: boolean) => ({
-      opciones: { ...base, supervisores: [{ id: "u-sup", nombre: "Ana Supervisora", cargo: null, tieneFirma }] },
+      opciones: {
+        ...base,
+        supervisores: [
+          { id: "u-sup", nombre: "Ana Supervisora", cargo: null, tieneFirma },
+        ],
+      },
       firmaPropia: null,
       ahora: "2026-11-19T12:00",
       nuevas: 0,
@@ -988,19 +1065,35 @@ describe("F-40: registrar, editar y V°B°", () => {
     expect(r1.ok || r1.error).toBe("supervisor_sin_firma");
     const r2 = armarVistaPrevia(entrada, contexto(true));
     expect(r2.ok).toBe(true);
-    const pdf = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, { empresa: "Minera Sur", logo: null }, new Map())) : "";
+    const pdf = r2.ok
+      ? new TextDecoder("latin1").decode(
+          pdfF40(r2.value, { empresa: "Minera Sur", logo: null }, new Map()),
+        )
+      : "";
     expect(pdf.startsWith("%PDF")).toBe(true);
     expect(pdf).toContain("VISTA PREVIA");
     expect(pdf).toContain("FRENTE NORTE");
     expect(r2.ok && r2.value.responsable).toBe("Taller X");
     // Sin firmas aún: cargo y fecha avisan cuándo aparecen.
-    const previa = r2.ok ? new TextDecoder("latin1").decode(pdfF40(r2.value, { empresa: "Minera Sur", logo: null, vistaPrevia: true }, new Map())) : "";
+    const previa = r2.ok
+      ? new TextDecoder("latin1").decode(
+          pdfF40(
+            r2.value,
+            { empresa: "Minera Sur", logo: null, vistaPrevia: true },
+            new Map(),
+          ),
+        )
+      : "";
     expect(previa).toContain("Aparece al guardar");
     expect(previa).toContain("Aparece con el V");
     expect(pdf).not.toContain("Aparece al guardar");
     // Revisa lo mismo que Guardar sin ir a la base: salida antes de la parada, horas de más.
-    expect(armarVistaPrevia({ ...entrada, fin: "2026-11-19T07:00" }, contexto(true))).toEqual({ ok: false, error: "salida_antes" });
-    expect(armarVistaPrevia({ ...entrada, horasReales: 99 }, contexto(true))).toEqual({ ok: false, error: "horas_reales" });
+    expect(
+      armarVistaPrevia({ ...entrada, fin: "2026-11-19T07:00" }, contexto(true)),
+    ).toEqual({ ok: false, error: "salida_antes" });
+    expect(
+      armarVistaPrevia({ ...entrada, horasReales: 99 }, contexto(true)),
+    ).toEqual({ ok: false, error: "horas_reales" });
     expect(x.llamadas).toEqual([]);
   });
 
@@ -1018,7 +1111,13 @@ describe("F-40: registrar, editar y V°B°", () => {
       equipoId: "eq",
       motivoId: "m-mci",
     };
-    const r = await registrarIntervencion(actor("TECNICO"), entrada, [], repos().r, AHORA);
+    const r = await registrarIntervencion(
+      actor("TECNICO"),
+      entrada,
+      [],
+      repos().r,
+      AHORA,
+    );
     expect(r.ok || r.error.message).toBe("horas_reales");
     const sin = registrarSchema.safeParse({
       ...f40,
@@ -1037,10 +1136,26 @@ describe("F-40: registrar, editar y V°B°", () => {
   });
 
   it("editar: el supervisor asignado no corrige; quien la registró sí", async () => {
-    const entrada = { ...cerrarSchema.parse({ ...f40, intervencionId: UUID }), version: 1, quitarFotos: [] };
-    const s = await editarIntervencion(actor("SUPERVISOR"), entrada, [], repos({ detalle: cerrada }).r, AHORA);
+    const entrada = {
+      ...cerrarSchema.parse({ ...f40, intervencionId: UUID }),
+      version: 1,
+      quitarFotos: [],
+    };
+    const s = await editarIntervencion(
+      actor("SUPERVISOR"),
+      entrada,
+      [],
+      repos({ detalle: cerrada }).r,
+      AHORA,
+    );
     expect(s.ok || s.error.code).toBe("FORBIDDEN");
-    const t = await editarIntervencion(actor("TECNICO"), entrada, [], repos({ detalle: cerrada }).r, AHORA);
+    const t = await editarIntervencion(
+      actor("TECNICO"),
+      entrada,
+      [],
+      repos({ detalle: cerrada }).r,
+      AHORA,
+    );
     expect(t.ok).toBe(true);
   });
 
@@ -1062,18 +1177,55 @@ describe("F-40: registrar, editar y V°B°", () => {
 
 describe("PDF SGIF-FOR-MTTO-40", () => {
   // JPEG mínimo (solo cabecera SOF0 de 4×2): basta para incrustarlo sin recomprimir.
-  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x04, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const jpeg = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x04, 0x03, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0,
+  ]);
   const aprobada: IntervencionDetalle = {
-    ...intervencion({ vbEstado: "APROBADO", horasReales: 1.5, lugar: "Campo", frente: "Lomadas 4" }),
+    ...intervencion({
+      vbEstado: "APROBADO",
+      horasReales: 1.5,
+      lugar: "Campo",
+      frente: "Lomadas 4",
+    }),
     ...F40_VACIO,
     tareas: [{ descripcion: "Cambio de manguera", tecnico: "Tito", hh: 1.5 }],
-    materiales: [{ material: "Manguera 1/2", cantidad: 2, unidad: "UND", observacion: null }],
+    materiales: [
+      {
+        material: "Manguera 1/2",
+        cantidad: 2,
+        unidad: "UND",
+        observacion: null,
+      },
+    ],
     sistemas: [{ sistemaId: null, nombre: "Motor" }],
     firmas: [
-      { tipo: "RESPONSABLE", ruta: "f/r.png", nombre: "Tito Técnico", cargo: "Mecánico", url: null, fecha: "2026-11-19T10:00:00" },
-      { tipo: "SUPERVISOR", ruta: "f/s.png", nombre: "Sara Sup", cargo: null, url: null, fecha: "2026-11-19T11:00:00" },
+      {
+        tipo: "RESPONSABLE",
+        ruta: "f/r.png",
+        nombre: "Tito Técnico",
+        cargo: "Mecánico",
+        url: null,
+        fecha: "2026-11-19T10:00:00",
+      },
+      {
+        tipo: "SUPERVISOR",
+        ruta: "f/s.png",
+        nombre: "Sara Sup",
+        cargo: null,
+        url: null,
+        fecha: "2026-11-19T11:00:00",
+      },
     ],
-    fotos: [{ id: "f1", ruta: "x/1.jpg", url: null, etapa: "ANTES", descripcion: "Fuga" }],
+    fotos: [
+      {
+        id: "f1",
+        ruta: "x/1.jpg",
+        url: null,
+        etapa: "ANTES",
+        descripcion: "Fuga",
+      },
+    ],
   };
 
   it("una hoja con logo, campos, casillas con X, tareas, materiales y las dos firmas; las fotos en el anexo", async () => {
@@ -1103,7 +1255,11 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
 
   it("las fotos WebP (las que sube el navegador) salen en el PDF pasadas a JPEG", async () => {
     const webp = new Uint8Array(
-      await sharp({ create: { width: 40, height: 30, channels: 3, background: "#c33" } }).webp().toBuffer(),
+      await sharp({
+        create: { width: 40, height: 30, channels: 3, background: "#c33" },
+      })
+        .webp()
+        .toBuffer(),
     );
     const { r } = repos({ detalle: { ...aprobada, firmas: [] } });
     r.lector.archivos = async (rutas) => new Map(rutas.map((x) => [x, webp]));
@@ -1116,9 +1272,17 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
 
   it("abierta no tiene PDF; sin la firma en el almacenamiento sale el aviso", async () => {
     const abiertaF40 = { ...aprobada, estado: "ABIERTA" as const };
-    const a = await exportarF40(actor("GERENTE"), UUID, repos({ detalle: abiertaF40 }).r);
+    const a = await exportarF40(
+      actor("GERENTE"),
+      UUID,
+      repos({ detalle: abiertaF40 }).r,
+    );
     expect(a.ok || a.error.message).toBe("abierta");
-    const x = await exportarF40(actor("GERENTE"), UUID, repos({ detalle: aprobada }).r);
+    const x = await exportarF40(
+      actor("GERENTE"),
+      UUID,
+      repos({ detalle: aprobada }).r,
+    );
     const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
     expect(pdf).toContain(textoPdf("(firma no disponible)"));
     expect(pdf).not.toContain("/Subtype /Image");
@@ -1127,13 +1291,37 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
 
 describe("lista: búsqueda, chips, tira y resumen", () => {
   const filas = [
-    intervencion({ codigo: "RP-1", motivoCodigo: "MCI", sistema: "Hidráulico", inicio: "2026-11-17T08:00", duracionHoras: 2 }),
-    intervencion({ codigo: "RP-2", motivoCodigo: "PM1", esPlanificado: true, inicio: "2026-11-17T12:00", duracionHoras: 4 }),
-    intervencion({ codigo: "RP-3", motivoCodigo: "MCI", estado: "ABIERTA", fin: null, duracionHoras: null, inicio: "2026-11-18T09:00" }),
+    intervencion({
+      codigo: "RP-1",
+      motivoCodigo: "MCI",
+      sistema: "Hidráulico",
+      inicio: "2026-11-17T08:00",
+      duracionHoras: 2,
+    }),
+    intervencion({
+      codigo: "RP-2",
+      motivoCodigo: "PM1",
+      esPlanificado: true,
+      inicio: "2026-11-17T12:00",
+      duracionHoras: 4,
+    }),
+    intervencion({
+      codigo: "RP-3",
+      motivoCodigo: "MCI",
+      estado: "ABIERTA",
+      fin: null,
+      duracionHoras: null,
+      inicio: "2026-11-18T09:00",
+    }),
   ];
   it("filtra por motivo y busca sin tildes ni mayúsculas en varios campos", () => {
-    expect(filtrar(filas, { motivo: "MCI" }).map((p) => p.codigo)).toEqual(["RP-1", "RP-3"]);
-    expect(filtrar(filas, { q: "HIDRAULICO" }).map((p) => p.codigo)).toEqual(["RP-1"]);
+    expect(filtrar(filas, { motivo: "MCI" }).map((p) => p.codigo)).toEqual([
+      "RP-1",
+      "RP-3",
+    ]);
+    expect(filtrar(filas, { q: "HIDRAULICO" }).map((p) => p.codigo)).toEqual([
+      "RP-1",
+    ]);
     expect(filtrar(filas, { q: "pérez" }).length).toBe(3);
   });
   it("resumen: solo cerradas, horas, % planificadas y horas por motivo", () => {
@@ -1141,7 +1329,10 @@ describe("lista: búsqueda, chips, tira y resumen", () => {
       cantidad: 2,
       horas: 6,
       planificadas: 50,
-      porMotivo: [{ motivo: "PM1", horas: 4 }, { motivo: "MCI", horas: 2 }],
+      porMotivo: [
+        { motivo: "PM1", horas: 4 },
+        { motivo: "MCI", horas: 2 },
+      ],
     });
     expect(resumen([]).planificadas).toBe(0);
   });
@@ -1202,11 +1393,30 @@ describe("cierre de OT con reporte completo", () => {
     generarBacklogs: "on",
   };
   it("en MCI exige síntoma y causa raíz; con ellos pasa", async () => {
-    const sin = { ...cerrarOtSchema.parse({ ...base, sintoma: "" }), motivoId: "m-mci" };
-    const a = await cerrarOtConReporte(actor("TECNICO"), sin, [], repos().r, AHORA);
+    const sin = {
+      ...cerrarOtSchema.parse({ ...base, sintoma: "" }),
+      motivoId: "m-mci",
+    };
+    const a = await cerrarOtConReporte(
+      actor("TECNICO"),
+      sin,
+      [],
+      repos().r,
+      AHORA,
+    );
     expect(a.ok || a.error.message).toBe("analisis_obligatorio");
-    const con = { ...cerrarOtSchema.parse({ ...base, sintoma: "Fuga", causas: ["Desgaste"] }), motivoId: "m-mci" };
-    expect((await cerrarOtConReporte(actor("TECNICO"), con, [], repos().r, AHORA)).ok).toBe(true);
+    const con = {
+      ...cerrarOtSchema.parse({
+        ...base,
+        sintoma: "Fuga",
+        causas: ["Desgaste"],
+      }),
+      motivoId: "m-mci",
+    };
+    expect(
+      (await cerrarOtConReporte(actor("TECNICO"), con, [], repos().r, AHORA))
+        .ok,
+    ).toBe(true);
     expect(con.generarBacklogs).toBe(true);
   });
 });
@@ -1214,33 +1424,77 @@ describe("cierre de OT con reporte completo", () => {
 describe("Excel con el formato de Google Forms", () => {
   it("hoja 'Respuestas de formulario 1' con las columnas del documento; las abiertas no entran", () => {
     const hojas = hojasMensual("2026-11", [
-      intervencion({ tipoParada: "NO_PLANIFICADA", sistema: "Motor", frente: "Lomadas 4", lugar: "Campo", horasReales: 1.5, nFotos: 2, observaciones: "Ok" }),
+      intervencion({
+        tipoParada: "NO_PLANIFICADA",
+        sistema: "Motor",
+        frente: "Lomadas 4",
+        lugar: "Campo",
+        horasReales: 1.5,
+        nFotos: 2,
+        observaciones: "Ok",
+      }),
       intervencion({ codigo: "RP-9", estado: "ABIERTA", fin: null }),
     ]);
     const f = hojas[0];
     expect(f.nombre).toBe("Respuestas de formulario 1");
     expect(f.filas[0]).toEqual([
-      "Marca temporal", "FLOTA", "CÓDIGO", "TIPO DE PARADA", "MOTIVO DE PARADA", "SISTEMA / COMPONENTE",
-      "DESCRIPCIÓN DE LA TAREA", "RESPONSABLE", "FRENTE DE TRABAJO", "HORÓMETRO DE PARADA", "HORÓMETRO DE SALIDA",
-      "FECHA Y HORA DE PARADA (día/mes/año Hora: min)", "FECHA Y HORA DE SALIDA (día/mes/año Hora: min)",
-      "TIEMPO REAL DE LA INTERVENCIÓN (H)", "RESPONSABLE DE LA DEMORA", "RESPONSABLE DE LA PARADA",
-      "LUGAR DE INTERVENCIÓN", "OBSERVACIONES", "EVIDENCIA FOTOGRÁFICA",
+      "Marca temporal",
+      "FLOTA",
+      "CÓDIGO",
+      "TIPO DE PARADA",
+      "MOTIVO DE PARADA",
+      "SISTEMA / COMPONENTE",
+      "DESCRIPCIÓN DE LA TAREA",
+      "RESPONSABLE",
+      "FRENTE DE TRABAJO",
+      "HORÓMETRO DE PARADA",
+      "HORÓMETRO DE SALIDA",
+      "FECHA Y HORA DE PARADA (día/mes/año Hora: min)",
+      "FECHA Y HORA DE SALIDA (día/mes/año Hora: min)",
+      "TIEMPO REAL DE LA INTERVENCIÓN (H)",
+      "RESPONSABLE DE LA DEMORA",
+      "RESPONSABLE DE LA PARADA",
+      "LUGAR DE INTERVENCIÓN",
+      "OBSERVACIONES",
+      "EVIDENCIA FOTOGRÁFICA",
     ]);
     expect(f.filas.length).toBe(2);
     expect(f.filas[1]).toEqual([
-      new Date("2026-11-19T10:05Z"), "Camión", "EQ-1", "NO PLANIFICADA", "MCI", "Motor", "=SUMA(A1) cambio de manguera",
-      "Taller (Pérez) & Hijos", "Lomadas 4", 100, 102, new Date("2026-11-19T08:00Z"), new Date("2026-11-19T10:00Z"), 1.5, null,
-      "Mantenimiento", "Campo", "Ok", "(2 foto(s) en la app)",
+      new Date("2026-11-19T10:05Z"),
+      "Camión",
+      "EQ-1",
+      "NO PLANIFICADA",
+      "MCI",
+      "Motor",
+      "=SUMA(A1) cambio de manguera",
+      "Taller (Pérez) & Hijos",
+      "Lomadas 4",
+      100,
+      102,
+      new Date("2026-11-19T08:00Z"),
+      new Date("2026-11-19T10:00Z"),
+      1.5,
+      null,
+      "Mantenimiento",
+      "Campo",
+      "Ok",
+      "(2 foto(s) en la app)",
     ]);
   });
 
   it("el Excel exportado se abre con fechas reales, filas grises y se vuelve a importar", async () => {
     const bytes = crearXlsx(
       hojasMensual("2026-11", [
-        intervencion({ descripcion: "Cambio de filtro", areaParada: "MANTENIMIENTO", areaDemora: "MANTENIMIENTO" }),
+        intervencion({
+          descripcion: "Cambio de filtro",
+          areaParada: "MANTENIMIENTO",
+          areaDemora: "MANTENIMIENTO",
+        }),
       ]),
     );
-    const xml = new TextDecoder().decode(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+    const xml = new TextDecoder().decode(
+      unzipSync(bytes)["xl/worksheets/sheet1.xml"],
+    );
     expect(xml).toContain('state="frozen"');
     expect(xml).toMatch(/<c r="A2" s="6">/); // primera fila de datos: fecha sobre gris, como el modelo
     const leida = await readSheet(Buffer.from(bytes), 1);
@@ -1249,30 +1503,74 @@ describe("Excel con el formato de Google Forms", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.validas).toHaveLength(1);
-    expect(r.validas[0]).toMatchObject({ equipo: "EQ-1", inicio: "2026-11-19T08:00", fin: "2026-11-19T10:00", descripcion: "Cambio de filtro" });
+    expect(r.validas[0]).toMatchObject({
+      equipo: "EQ-1",
+      inicio: "2026-11-19T08:00",
+      fin: "2026-11-19T10:00",
+      descripcion: "Cambio de filtro",
+    });
   });
 });
 
 describe("importar el Excel de Google Forms", () => {
   const enc = [
-    "Marca temporal", "Flota", "Código", "Tipo de parada", "Motivo de parada", "Sistema", "Descripción",
-    "Responsable", "Frente", "Horómetro de parada", "Horómetro de salida", "Fecha y hora de parada",
-    "Fecha y hora de salida", "Tiempo real", "Responsable de la demora", "Responsable de la parada", "Lugar",
+    "Marca temporal",
+    "Flota",
+    "Código",
+    "Tipo de parada",
+    "Motivo de parada",
+    "Sistema",
+    "Descripción",
+    "Responsable",
+    "Frente",
+    "Horómetro de parada",
+    "Horómetro de salida",
+    "Fecha y hora de parada",
+    "Fecha y hora de salida",
+    "Tiempo real",
+    "Responsable de la demora",
+    "Responsable de la parada",
+    "Lugar",
     "Observaciones",
   ];
   const fila = (motivo: string, obs: string) => [
-    "2026-11-19 10:05", "Camión", "EQ-1", "NO PLANIFICADA", motivo, "Motor", "Cambio de filtro", "Tito",
-    "Lomadas 4", 100, 102, "19/11/2026 08:00", "19/11/2026 10:00", 2, "MANTENIMIENTO", "MANTENIMIENTO", "CAMPO", obs,
+    "2026-11-19 10:05",
+    "Camión",
+    "EQ-1",
+    "NO PLANIFICADA",
+    motivo,
+    "Motor",
+    "Cambio de filtro",
+    "Tito",
+    "Lomadas 4",
+    100,
+    102,
+    "19/11/2026 08:00",
+    "19/11/2026 10:00",
+    2,
+    "MANTENIMIENTO",
+    "MANTENIMIENTO",
+    "CAMPO",
+    obs,
   ];
   it("sin columna de ID: lo arma del contenido (mismo archivo, mismo ID); mapea motivos y responsables", () => {
-    const r = prepararImportacion([enc, fila("MP1", "Revisar sello"), fila("LUBRICACIÓN", "Materiales: grasa")], 10);
+    const r = prepararImportacion(
+      [
+        enc,
+        fila("MP1", "Revisar sello"),
+        fila("LUBRICACIÓN", "Materiales: grasa"),
+      ],
+      10,
+    );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.validas.map((v) => v.motivo)).toEqual(["PM1", "ENGRASE"]);
     expect(r.validas[0].areaParada).toBe("MANTENIMIENTO");
     expect(r.validas[0].idImportacion).toMatch(/^GF-[0-9a-f]{8}$/);
     const otra = prepararImportacion([enc, fila("MP1", "Revisar sello")], 10);
-    expect(otra.ok && otra.validas[0].idImportacion).toBe(r.validas[0].idImportacion);
+    expect(otra.ok && otra.validas[0].idImportacion).toBe(
+      r.validas[0].idImportacion,
+    );
     expect(r.validas[0].idImportacion).not.toBe(r.validas[1].idImportacion);
   });
 });
@@ -1282,14 +1580,33 @@ describe("plantilla de importación de intervenciones", () => {
     const r = prepararImportacion(
       [
         COLUMNAS_PLANTILLA.map(([c]) => c),
-        ["X-1", "EX-01", "MCI", "2026-11-19 08:30", "2026-11-19 10:00", 100, 101.5, "Cambio de filtro", "Ana Pérez", "Logística", "Mantenimiento"],
+        [
+          "X-1",
+          "EX-01",
+          "MCI",
+          "2026-11-19 08:30",
+          "2026-11-19 10:00",
+          100,
+          101.5,
+          "Cambio de filtro",
+          "Ana Pérez",
+          "Logística",
+          "Mantenimiento",
+        ],
       ],
       1000,
     );
     expect(r).toMatchObject({
       ok: true,
       errores: [],
-      validas: [{ idImportacion: "X-1", equipo: "EX-01", areaDemora: "Logística", areaParada: "Mantenimiento" }],
+      validas: [
+        {
+          idImportacion: "X-1",
+          equipo: "EX-01",
+          areaDemora: "Logística",
+          areaParada: "Mantenimiento",
+        },
+      ],
     });
   });
 });

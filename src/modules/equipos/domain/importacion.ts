@@ -4,11 +4,14 @@ import {
   normalizarCodigo,
   type EstadoOperativo,
 } from "./equipo";
+import { opcionesDe } from "@/modules/catalogos/domain/catalogos";
 import { HOROMETRO_MAX, parsearHorometro } from "./horometro";
 
 export const LIMITES_IMPORTACION = {
   bytes: 2 * 1024 * 1024,
   filas: 1000,
+  // Categorías y ubicaciones nuevas por archivo (cada una).
+  nuevas: 200,
   // Un .xlsx es un zip: se rechaza si lo descomprimido pasa de esto (zip bomb).
   descomprimido: 40 * 1024 * 1024,
   entradasZip: 300,
@@ -25,14 +28,33 @@ export function pareceXlsx(bytes: Uint8Array): boolean {
   );
 }
 
+// Hojas de la plantilla. Se leen por nombre: Equipos (si no está, la primera hoja: archivos viejos),
+// Categorías y Ubicaciones (solo sus filas nuevas). Instrucciones no se lee.
+export const HOJAS = {
+  instrucciones: "Instrucciones",
+  categorias: "Categorías",
+  ubicaciones: "Ubicaciones",
+  equipos: "Equipos",
+} as const;
+
+// Lo que pide una categoría o ubicación nueva: lo mismo que su formulario en Catálogos y Cargos.
+export const MEDIDORES = opcionesDe("categorias_equipo", "tipo_medidor");
+export const TIPOS_UBICACION = opcionesDe("ubicaciones", "tipo");
+
 // Encabezados de la plantilla: los mismos nombres que reconoce leerEncabezados.
 export const COLUMNAS_PLANTILLA: [string, string][] = [
   [
     "CODIGO",
     "Obligatoria. Código único del equipo. Si ya existe, el equipo se actualiza.",
   ],
-  ["CATEGORIA", "Obligatoria. Copia un nombre de la hoja «Categorías»."],
-  ["UBICACION", "Opcional. Copia un nombre de la hoja «Ubicaciones»."],
+  [
+    "CATEGORIA",
+    "Obligatoria. Elígela de la lista (hoja «Categorías»; ahí puedes agregar nuevas al final).",
+  ],
+  [
+    "UBICACION",
+    "Opcional. Elígela de la lista (hoja «Ubicaciones»; ahí puedes agregar nuevas al final).",
+  ],
   ["MARCA", "Opcional."],
   ["MODELO", "Opcional."],
   ["SERIE", "Opcional. Número de serie."],
@@ -141,16 +163,29 @@ export function leerEncabezados(
     : { ok: true, columnas };
 }
 
+// Lo ya guardado en la empresa: claveNombre(nombre, o nombre de flota en categorías) → id y si está activa.
+export type Guardado = { id: string; activo: boolean };
 export type Catalogos = {
-  // claveNombre(nombre o nombre de flota) → id. Solo activas.
-  categorias: Map<string, string>;
-  ubicaciones: Map<string, string>;
+  categorias: Map<string, Guardado>;
+  ubicaciones: Map<string, Guardado>;
+};
+
+// Categoría o ubicación de un equipo: la guardada (id) o una nueva de este archivo (nombre).
+export type RefCatalogo = { id: string } | { nombre: string };
+
+export type NuevaCategoria = {
+  nombre: string;
+  tipoMedidor: keyof typeof MEDIDORES;
+};
+export type NuevaUbicacion = {
+  nombre: string;
+  tipo: keyof typeof TIPOS_UBICACION;
 };
 
 export type FilaImportada = {
   codigo: string;
-  categoriaId: string;
-  ubicacionId: string | null;
+  categoria: RefCatalogo;
+  ubicacion: RefCatalogo | null;
   marca: string | null;
   modelo: string | null;
   numeroSerie: string | null;
@@ -158,6 +193,93 @@ export type FilaImportada = {
   estadoOperativo: EstadoOperativo | null;
   horometro: number | null;
 };
+
+// `hoja` y `fila` como las ve el usuario en Excel (la fila 1 es el encabezado).
+export type ErrorFila = { hoja: string; fila: number; motivo: string };
+
+const MAX_NOMBRE = 80;
+
+// Nombre nuevo de categoría o ubicación: «Primera mayúscula, el resto minúscula», sin espacios de más.
+export function formatoNombre(t: string): string {
+  const limpio = limpiarCelda(t);
+  return (
+    limpio.charAt(0).toLocaleUpperCase("es") +
+    limpio.slice(1).toLocaleLowerCase("es")
+  );
+}
+
+// Valor de una lista (Horas, Kilómetros, Sede…): por su texto o por su código, sin tildes ni mayúsculas.
+function opcionDe<K extends string>(
+  opciones: Record<K, string>,
+  texto: string,
+): K | undefined {
+  const t = claveNombre(texto);
+  return (Object.keys(opciones) as K[]).find(
+    (k) => claveNombre(k) === t || claveNombre(opciones[k]) === t,
+  );
+}
+
+// Filas nuevas de la hoja Categorías o Ubicaciones (columna A nombre, B la opción). Las guardadas (y las
+// repetidas en la hoja) se saltan: mismo nombre sin importar mayúsculas ni tildes = la misma.
+function leerNuevas<K extends string>(
+  filas: unknown[][],
+  hoja: string,
+  guardadas: Map<string, Guardado>,
+  opciones: Record<K, string>,
+  etiqueta: string,
+): { nuevas: { nombre: string; opcion: K }[]; errores: ErrorFila[] } {
+  const nuevas: { nombre: string; opcion: K }[] = [];
+  const errores: ErrorFila[] = [];
+  const vistas = new Set<string>();
+  filas.slice(1).forEach((celdas, i) => {
+    const fila = i + 2;
+    const nombre = formatoNombre(String(celdas[0] ?? ""));
+    const clave = claveNombre(nombre);
+    if (!clave || guardadas.has(clave) || vistas.has(clave)) return;
+    vistas.add(clave);
+    if (nombre.length > MAX_NOMBRE) {
+      return errores.push({
+        hoja,
+        fila,
+        motivo: `Nombre de más de ${MAX_NOMBRE} caracteres.`,
+      });
+    }
+    const opcion = opcionDe(opciones, limpiarCelda(celdas[1]));
+    if (!opcion) {
+      return errores.push({
+        hoja,
+        fila,
+        motivo: `«${nombre}»: elige ${etiqueta} (${Object.values<string>(opciones).join(", ")}).`,
+      });
+    }
+    nuevas.push({ nombre, opcion });
+  });
+  return { nuevas, errores };
+}
+
+// Una categoría o ubicación de un equipo: guardada y activa → su id; nueva del archivo → su nombre.
+function referencia(
+  texto: string,
+  guardadas: Map<string, Guardado>,
+  nuevas: Map<string, string>,
+  que: { articulo: string; hoja: string },
+): { ok: true; ref: RefCatalogo } | { ok: false; error: string } {
+  const clave = claveNombre(texto);
+  const guardada = guardadas.get(clave);
+  if (guardada?.activo) return { ok: true, ref: { id: guardada.id } };
+  if (guardada) {
+    return {
+      ok: false,
+      error: `${que.articulo} «${texto}» está desactivada: actívala en Catálogos y Cargos.`,
+    };
+  }
+  const nueva = nuevas.get(clave);
+  if (nueva) return { ok: true, ref: { nombre: nueva } };
+  return {
+    ok: false,
+    error: `${que.articulo} «${texto}» no existe: elígela de la lista o agrégala en la hoja «${que.hoja}».`,
+  };
+}
 
 // Horómetro: número de Excel tal cual (con rango) o texto estricto. "-5", "1e5" o "=1+1" no pasan.
 function leerHorometro(v: unknown): number | null | undefined {
@@ -170,11 +292,18 @@ function leerHorometro(v: unknown): number | null | undefined {
   return parsearHorometro(String(v)) ?? undefined;
 }
 
+type Disponibles = {
+  guardados: Catalogos;
+  // claveNombre → nombre con formato, de las nuevas de este archivo.
+  categorias: Map<string, string>;
+  ubicaciones: Map<string, string>;
+};
+
 // null = fila vacía (se salta). Si no, el equipo o el error de esa fila.
-export function parsearFilaEquipo(
+function parsearFilaEquipo(
   celdas: unknown[],
   columnas: Columnas,
-  catalogos: Catalogos,
+  d: Disponibles,
 ): { ok: true; equipo: FilaImportada } | { ok: false; error: string } | null {
   const celda = (c: Campo) =>
     columnas[c] === undefined ? "" : limpiarCelda(celdas[columnas[c]]);
@@ -191,25 +320,27 @@ export function parsearFilaEquipo(
     };
   }
   const nombreCat = celda("categoria");
-  const categoriaId = catalogos.categorias.get(claveNombre(nombreCat));
-  if (!categoriaId) {
-    return {
-      ok: false,
-      error: nombreCat
-        ? `La categoría «${nombreCat}» no existe o está inactiva.`
-        : "Falta la categoría.",
-    };
-  }
+  if (!nombreCat) return { ok: false, error: "Falta la categoría." };
+  const categoria = referencia(
+    nombreCat,
+    d.guardados.categorias,
+    d.categorias,
+    {
+      articulo: "La categoría",
+      hoja: HOJAS.categorias,
+    },
+  );
+  if (!categoria.ok) return categoria;
+
   const nombreUbi = celda("ubicacion");
-  const ubicacionId = nombreUbi
-    ? catalogos.ubicaciones.get(claveNombre(nombreUbi))
+  const ubicacion = nombreUbi
+    ? referencia(nombreUbi, d.guardados.ubicaciones, d.ubicaciones, {
+        articulo: "La ubicación",
+        hoja: HOJAS.ubicaciones,
+      })
     : null;
-  if (ubicacionId === undefined) {
-    return {
-      ok: false,
-      error: `La ubicación «${nombreUbi}» no existe o está inactiva.`,
-    };
-  }
+  if (ubicacion && !ubicacion.ok) return ubicacion;
+
   const textoEstado = celda("estado");
   const estadoOperativo = textoEstado
     ? ESTADOS[claveNombre(textoEstado)]
@@ -232,8 +363,8 @@ export function parsearFilaEquipo(
     ok: true,
     equipo: {
       codigo,
-      categoriaId,
-      ubicacionId,
+      categoria: categoria.ref,
+      ubicacion: ubicacion?.ref ?? null,
       marca: opcional("marca"),
       modelo: opcional("modelo"),
       numeroSerie: opcional("serie"),
@@ -244,19 +375,27 @@ export function parsearFilaEquipo(
   };
 }
 
-export type ErrorFila = { fila: number; motivo: string };
+// Hojas del archivo por nombre (sin tildes ni mayúsculas). Sin hoja «Equipos»: la primera (archivos viejos).
+export type HojaLeida = { nombre: string; filas: unknown[][] };
+function hojaDe(hojas: HojaLeida[], nombre: string): unknown[][] | undefined {
+  return hojas.find((h) => claveNombre(h.nombre) === claveNombre(nombre))
+    ?.filas;
+}
 
-// Fila 1 = encabezados. Las filas se numeran como en Excel para que el usuario las encuentre.
+export type Importacion = {
+  categorias: NuevaCategoria[];
+  ubicaciones: NuevaUbicacion[];
+  validas: { fila: number; equipo: FilaImportada }[];
+  errores: ErrorFila[];
+};
+
+// Arma lo que se guarda: categorías y ubicaciones nuevas, y los equipos que las usan (o usan las guardadas).
+// Un error de fila no corta las demás; un archivo sin forma (sin filas, columnas o pasado de límites) sí.
 export function prepararImportacion(
-  filas: unknown[][],
-  catalogos: Catalogos,
-):
-  | { ok: false; error: string }
-  | {
-      ok: true;
-      validas: { fila: number; equipo: FilaImportada }[];
-      errores: ErrorFila[];
-    } {
+  hojas: HojaLeida[],
+  guardados: Catalogos,
+): { ok: false; error: string } | ({ ok: true } & Importacion) {
+  const filas = hojaDe(hojas, HOJAS.equipos) ?? hojas[0]?.filas ?? [];
   if (filas.length < 2) {
     return { ok: false, error: "El archivo no tiene filas de equipos." };
   }
@@ -269,17 +408,50 @@ export function prepararImportacion(
   const enc = leerEncabezados(filas[0]);
   if (!enc.ok) return enc;
 
+  const cats = leerNuevas(
+    hojaDe(hojas, HOJAS.categorias) ?? [],
+    HOJAS.categorias,
+    guardados.categorias,
+    MEDIDORES,
+    "en qué se mide",
+  );
+  const ubis = leerNuevas(
+    hojaDe(hojas, HOJAS.ubicaciones) ?? [],
+    HOJAS.ubicaciones,
+    guardados.ubicaciones,
+    TIPOS_UBICACION,
+    "el tipo",
+  );
+  if (
+    Math.max(cats.nuevas.length, ubis.nuevas.length) >
+    LIMITES_IMPORTACION.nuevas
+  ) {
+    return {
+      ok: false,
+      error: `Máximo ${LIMITES_IMPORTACION.nuevas} categorías y ${LIMITES_IMPORTACION.nuevas} ubicaciones nuevas por archivo.`,
+    };
+  }
+  const porClave = (l: { nombre: string }[]) =>
+    new Map(l.map((x) => [claveNombre(x.nombre), x.nombre]));
+  const disponibles: Disponibles = {
+    guardados,
+    categorias: porClave(cats.nuevas),
+    ubicaciones: porClave(ubis.nuevas),
+  };
+
   const validas: { fila: number; equipo: FilaImportada }[] = [];
-  const errores: ErrorFila[] = [];
+  const errores: ErrorFila[] = [...cats.errores, ...ubis.errores];
   const vistos = new Map<string, number>();
+  const hoja = HOJAS.equipos;
   filas.slice(1).forEach((celdas, i) => {
     const fila = i + 2;
-    const r = parsearFilaEquipo(celdas, enc.columnas, catalogos);
+    const r = parsearFilaEquipo(celdas, enc.columnas, disponibles);
     if (r === null) return;
-    if (!r.ok) return errores.push({ fila, motivo: r.error });
+    if (!r.ok) return errores.push({ hoja, fila, motivo: r.error });
     const anterior = vistos.get(r.equipo.codigo);
     if (anterior !== undefined) {
       return errores.push({
+        hoja,
         fila,
         motivo: `Código ${r.equipo.codigo} repetido (ya está en la fila ${anterior}).`,
       });
@@ -287,5 +459,14 @@ export function prepararImportacion(
     vistos.set(r.equipo.codigo, fila);
     validas.push({ fila, equipo: r.equipo });
   });
-  return { ok: true, validas, errores };
+  return {
+    ok: true,
+    categorias: cats.nuevas.map((c) => ({
+      nombre: c.nombre,
+      tipoMedidor: c.opcion,
+    })),
+    ubicaciones: ubis.nuevas.map((u) => ({ nombre: u.nombre, tipo: u.opcion })),
+    validas,
+    errores,
+  };
 }

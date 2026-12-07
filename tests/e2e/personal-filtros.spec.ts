@@ -13,7 +13,7 @@ test("personal: filtros por estado y salir sin guardar", async ({ page }) => {
   const fp = page.getByRole("navigation", { name: "Estado del personal" });
   await expect(fc).toBeVisible();
   const medir = async (nav: typeof fc, texto: string) => {
-    const link = nav.getByRole("link", { name: new RegExp(`^${texto}`) });
+    const link = nav.getByRole("button", { name: texto, exact: true });
     await link.evaluate((el) => {
       (window as unknown as { t0: number }).t0 = 0;
       el.addEventListener("click", () => ((window as unknown as { t0: number }).t0 = performance.now()), { once: true });
@@ -26,8 +26,10 @@ test("personal: filtros por estado y salir sin guardar", async ({ page }) => {
     // Cambia de filtro en menos de 1,5 s (medido dentro de la página, desde el clic).
     expect(await medir(nav, t)).toBeLessThan(1500);
   }
-  await page.goto("/personal?ec=inactivas&ep=baja");
-  await expect(page.getByRole("navigation", { name: "Estado del personal" }).getByRole("link", { name: /^De baja/ })).toHaveAttribute("aria-current", "page");
+  // Cada tabla lee solo sus parámetros: el enlace compartido abre las dos con su filtro.
+  await page.goto("/personal?cestado=inactivas&pestado=baja");
+  await expect(fc.getByRole("button", { name: "Inactivas" })).toHaveAttribute("aria-current", "page");
+  await expect(fp.getByRole("button", { name: "De baja" })).toHaveAttribute("aria-current", "page");
   // Pregunta al salir
   await page.getByRole("button", { name: "Nueva persona" }).click();
   const dlg = page.getByRole("dialog", { name: "Nueva persona" });

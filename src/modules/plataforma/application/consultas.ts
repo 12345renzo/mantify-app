@@ -1,6 +1,8 @@
 import { exigirSuperadmin, type Actor } from "@/shared/kernel/actor";
 import type { FechaISO } from "@/shared/kernel/fechas";
+import type { Pagina } from "@/shared/kernel/pagina";
 import { ok, type Result } from "@/shared/kernel/result";
+import type { ConsultaEmpresas } from "./esquemas";
 import type { EstadoMembresia } from "../domain/estado-membresia";
 
 export type Plan = {
@@ -49,27 +51,49 @@ export type DetalleEmpresa = EmpresaResumen & {
   pagos: PagoRegistrado[];
 };
 
+// Una página de empresas + los planes (nombre en la tabla y acciones), en el mismo viaje.
+export type ListaEmpresas = Pagina<EmpresaResumen> & { planes: Plan[] };
+
 export interface LectorPlataforma {
   listarPlanes(): Promise<Plan[]>;
   listarEmpresas(): Promise<EmpresaResumen[]>;
+  // Solo la página pedida, filtrada y ordenada en la base.
+  empresasPagina(k: ConsultaEmpresas): Promise<Pagina<EmpresaResumen>>;
   obtenerEmpresa(id: string): Promise<DetalleEmpresa | null>;
 }
 
-export async function listarEmpresas(
-  actor: Actor | null,
-  lector: LectorPlataforma,
-): Promise<Result<EmpresaResumen[]>> {
-  const permiso = exigirSuperadmin(actor);
+// La lectura sale a la vez que el acceso (RLS ya la limita al superadmin) y solo se devuelve si es
+// superadmin; si no, se descarta.
+async function leerComoSuperadmin<T>(
+  actor: Actor | null | Promise<Actor | null>,
+  lectura: Promise<T>,
+): Promise<Result<T>> {
+  lectura.catch(() => {});
+  const permiso = exigirSuperadmin(await actor);
   if (!permiso.ok) return permiso;
-  return ok(await lector.listarEmpresas());
+  return ok(await lectura);
 }
 
-export async function obtenerEmpresa(
-  actor: Actor | null,
+export const listarEmpresas = (
+  actor: Actor | null | Promise<Actor | null>,
+  lector: LectorPlataforma,
+): Promise<Result<EmpresaResumen[]>> => leerComoSuperadmin(actor, lector.listarEmpresas());
+
+export const obtenerEmpresa = (
+  actor: Actor | null | Promise<Actor | null>,
   id: string,
   lector: LectorPlataforma,
-): Promise<Result<DetalleEmpresa | null>> {
-  const permiso = exigirSuperadmin(actor);
-  if (!permiso.ok) return permiso;
-  return ok(await lector.obtenerEmpresa(id));
-}
+): Promise<Result<DetalleEmpresa | null>> =>
+  leerComoSuperadmin(actor, lector.obtenerEmpresa(id));
+
+export const listarEmpresasPagina = (
+  actor: Actor | null | Promise<Actor | null>,
+  k: ConsultaEmpresas,
+  lector: LectorPlataforma,
+): Promise<Result<ListaEmpresas>> =>
+  leerComoSuperadmin(
+    actor,
+    Promise.all([lector.empresasPagina(k), lector.listarPlanes()]).then(
+      ([pagina, planes]) => ({ ...pagina, planes }),
+    ),
+  );

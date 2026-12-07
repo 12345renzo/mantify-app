@@ -7,10 +7,12 @@ import {
 } from "@/modules/equipos/application/importar-equipos";
 import type { EquiposRepositorio } from "@/modules/equipos/application/repositorios";
 import {
+  formatoNombre,
   limpiarCelda,
   pareceXlsx,
-  prepararImportacion,
+  prepararImportacion as preparar,
   type Catalogos,
+  type HojaLeida,
 } from "@/modules/equipos/domain/importacion";
 import type { Actor } from "@/shared/kernel/actor";
 import { ok } from "@/shared/kernel/result";
@@ -21,13 +23,21 @@ const { lectorExcel } =
 
 const CAT = "0190a1b2-0000-7000-8000-0000000000c1";
 const UBI = "0190a1b2-0000-7000-8000-0000000000d1";
+const activa = (id: string) => ({ id, activo: true });
 const catalogos: Catalogos = {
   categorias: new Map([
-    ["camion minero", CAT],
-    ["volquete", CAT],
+    ["camion minero", activa(CAT)],
+    ["volquete", activa(CAT)],
+    ["grua", { id: "vieja", activo: false }],
   ]),
-  ubicaciones: new Map([["lomadas 4", UBI]]),
+  ubicaciones: new Map([["lomadas 4", activa(UBI)]]),
 };
+// Archivo de una sola hoja «Equipos» (como las plantillas viejas), o con más hojas.
+const prepararImportacion = (
+  filas: unknown[][],
+  cats: Catalogos,
+  otras: HojaLeida[] = [],
+) => preparar([{ nombre: "Equipos", filas }, ...otras], cats);
 const ENC = [
   "Código",
   "Categoría",
@@ -78,8 +88,8 @@ describe("prepararImportacion", () => {
       [4, "EQ-02"],
     ]);
     expect(r.validas[0].equipo).toMatchObject({
-      categoriaId: CAT,
-      ubicacionId: UBI,
+      categoria: { id: CAT },
+      ubicacion: { id: UBI },
       marca: "CAT",
       horometro: 1500,
       estadoOperativo: "OPERATIVO",
@@ -117,9 +127,74 @@ describe("prepararImportacion", () => {
       catalogos,
     );
     expect(r.ok && r.validas[0].equipo).toMatchObject({
-      categoriaId: CAT,
+      categoria: { id: CAT },
       numeroSerie: "S-9",
     });
+  });
+
+  it("una categoría guardada pero desactivada es error de la fila (no se reactiva sola)", () => {
+    const r = prepararImportacion([ENC, ["E1", "Grúa"]], catalogos);
+    expect(r.ok && r.errores[0].motivo).toContain("está desactivada");
+  });
+
+  it("guarda las nuevas de las hojas Categorías y Ubicaciones y los equipos las usan por nombre", () => {
+    const r = prepararImportacion(
+      [ENC, ["E1", "grua TORRE", "tajo norte"], ["E2", "Volquete", "Marte"]],
+      catalogos,
+      [
+        {
+          nombre: "Categorías",
+          filas: [
+            ["NOMBRE", "SE MIDE EN"],
+            ["Volquete", "Horas"], // guardada: se salta
+            ["  GRÚA   torre ", "kilometros"],
+            ["Grua Torre", "Horas"], // repetida en la hoja: se salta
+            ["Sin medida", ""],
+            ["Grua", "Horas"], // guardada (inactiva): no se vuelve a crear
+          ],
+        },
+        {
+          nombre: "Ubicaciones",
+          filas: [
+            ["NOMBRE", "TIPO"],
+            ["Tajo norte", "Frente"],
+            ["X".repeat(81), "Sede"],
+          ],
+        },
+      ],
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(r.categorias).toEqual([
+      { nombre: "Grúa torre", tipoMedidor: "KILOMETROS" },
+    ]);
+    expect(r.ubicaciones).toEqual([{ nombre: "Tajo norte", tipo: "FRENTE" }]);
+    expect(r.validas[0].equipo).toMatchObject({
+      categoria: { nombre: "Grúa torre" },
+      ubicacion: { nombre: "Tajo norte" },
+    });
+    expect(r.errores.map((e) => [e.hoja, e.fila])).toEqual([
+      ["Categorías", 5],
+      ["Ubicaciones", 3],
+      ["Equipos", 3],
+    ]);
+    expect(r.errores[0].motivo).toContain("Horas, Kilómetros");
+    expect(r.errores[2].motivo).toContain("hoja «Ubicaciones»");
+  });
+
+  it("más de 200 categorías nuevas rechaza el archivo", () => {
+    const muchas = Array.from({ length: 201 }, (_, i) => [`Cat ${i}`, "Horas"]);
+    const r = prepararImportacion([ENC, ["E1", "Volquete"]], catalogos, [
+      { nombre: "Categorías", filas: [["NOMBRE", "SE MIDE EN"], ...muchas] },
+    ]);
+    expect(!r.ok && r.error).toContain("200 categorías");
+  });
+});
+
+describe("formatoNombre", () => {
+  it("primera letra en mayúscula, el resto en minúscula y sin espacios de más", () => {
+    expect(formatoNombre("  ÉXCAVADORA   cat ")).toBe("Éxcavadora cat");
+    expect(formatoNombre("mina TOQUEPALA")).toBe("Mina toquepala");
+    expect(formatoNombre("")).toBe("");
   });
 });
 
@@ -225,21 +300,31 @@ describe("importarEquipos", () => {
   it("junta errores del archivo y de la base, ordenados por fila", async () => {
     const enviados: number[] = [];
     const equipos = {
-      importar: async (filas: { fila: number }[]) => {
-        enviados.push(...filas.map((f) => f.fila));
-        return ok([
-          { fila: 2, accion: "CREADO" as const },
-          { fila: 3, error: "HOROMETRO_MENOR" as const },
-        ]);
+      importar: async ({ validas }: { validas: { fila: number }[] }) => {
+        enviados.push(...validas.map((f) => f.fila));
+        return ok({
+          filas: [
+            { fila: 2, accion: "CREADO" as const },
+            { fila: 3, error: "HOROMETRO_MENOR" as const },
+          ],
+          categoriasCreadas: [],
+          ubicacionesCreadas: [],
+        });
       },
     } as unknown as EquiposRepositorio;
     const excel = {
-      leer: async () =>
+      leer: async () => ok([]),
+      leerHojas: async () =>
         ok([
-          ["Codigo", "Flota"],
-          ["E1", "volquete"],
-          ["E2", "Camión minero"],
-          ["E3", "Grúa"],
+          {
+            nombre: "Equipos",
+            filas: [
+              ["Codigo", "Flota"],
+              ["E1", "volquete"],
+              ["E2", "Camión minero"],
+              ["E3", "Grúa"],
+            ],
+          },
         ]),
     };
     const r = await importarEquipos(planificador, xlsx([["x"]]), {
@@ -257,7 +342,10 @@ describe("importarEquipos", () => {
     const repos = {
       equipos: {} as EquiposRepositorio,
       catalogos: catalogosRepo,
-      excel: { leer: async () => ((leido = true), ok([])) },
+      excel: {
+        leer: async () => ((leido = true), ok([])),
+        leerHojas: async () => ((leido = true), ok([])),
+      },
     };
     const grande = new Uint8Array(2 * 1024 * 1024 + 1);
     grande.set([0x50, 0x4b, 0x03, 0x04]);
@@ -290,10 +378,24 @@ describe("plantilla de importación", () => {
     listar: async (cat: string) =>
       cat === "categorias_equipo"
         ? [
-            { id: CAT, activo: true, valores: { nombre: "Volquete" } },
-            { id: "x", activo: false, valores: { nombre: "Vieja" } },
+            {
+              id: CAT,
+              activo: true,
+              valores: { nombre: "Volquete", tipo_medidor: "HORAS" },
+            },
+            {
+              id: "x",
+              activo: false,
+              valores: { nombre: "Vieja", tipo_medidor: "HORAS" },
+            },
           ]
-        : [{ id: UBI, activo: true, valores: { nombre: "Lomadas 4" } }],
+        : [
+            {
+              id: UBI,
+              activo: true,
+              valores: { nombre: "Lomadas 4", tipo: "FRENTE" },
+            },
+          ],
   } as unknown as CatalogosRepositorio;
 
   it("se descarga, se llena y el importador la lee: columnas y una fila válida", async () => {
@@ -301,14 +403,46 @@ describe("plantilla de importación", () => {
       catalogos: repoCatalogos,
     });
     if (!r.ok) throw r.error;
-    // La primera hoja (la que lee el importador) solo trae los encabezados.
-    const hoja = await lectorExcel.leer(r.value.bytes);
-    if (!hoja.ok) throw hoja.error;
-    expect(hoja.value).toHaveLength(1);
-    // Se llena una fila con esos mismos encabezados y pasa la validación.
+    const hojas = await lectorExcel.leerHojas(r.value.bytes);
+    if (!hojas.ok) throw hojas.error;
+    expect(hojas.value.map((h) => h.nombre)).toEqual([
+      "Instrucciones",
+      "Categorías",
+      "Ubicaciones",
+      "Equipos",
+    ]);
+    // Solo las activas, con su opción, bajo el encabezado; Equipos trae solo los encabezados.
+    const [, cats, ubis, eqs] = hojas.value;
+    expect(cats.filas).toEqual([
+      ["NOMBRE", "SE MIDE EN"],
+      ["Volquete", "Horas"],
+    ]);
+    expect(ubis.filas).toEqual([
+      ["NOMBRE", "TIPO"],
+      ["Lomadas 4", "Frente"],
+    ]);
+    expect(eqs.filas).toHaveLength(1);
+
+    // Hojas de catálogo protegidas (columnas A:B libres para las nuevas) y desplegables en Equipos.
+    const { unzipSync, strFromU8 } = await import("fflate");
+    const zip = unzipSync(r.value.bytes);
+    const xml = (n: number) => strFromU8(zip[`xl/worksheets/sheet${n}.xml`]);
+    expect(xml(2)).toContain("<sheetProtection");
+    expect(xml(2)).toContain('style="8"');
+    // Las guardadas llevan su bloqueo explícito (no dependen del estilo de la columna).
+    expect(xml(2)).toContain('<c r="A2" t="inlineStr" s="9">');
+    expect(xml(2)).toContain('<c r="A1" t="inlineStr" s="10">');
+    expect(xml(2)).toContain('sqref="B2:B202"');
+    expect(xml(4)).not.toContain("<sheetProtection");
+    expect(xml(4)).toContain("<formula1>'Categorías'!$A$2:$A$202</formula1>");
+    expect(xml(4)).toContain(
+      "&quot;Operativo,Inoperativo,En mantenimiento&quot;",
+    );
+
+    // Se llena una fila con esos mismos encabezados (y una categoría nueva) y pasa la validación.
     const fila = [
       "EQ-09",
-      "Volquete",
+      "Grúa",
       "Lomadas 4",
       "CAT",
       "777",
@@ -317,12 +451,24 @@ describe("plantilla de importación", () => {
       "Operativo",
       "X-9",
     ];
-    const prep = prepararImportacion([hoja.value[0], fila], catalogos);
+    const prep = preparar(
+      [
+        { ...cats, filas: [...cats.filas, ["grúa", "Horas"]] },
+        { ...eqs, filas: [...eqs.filas, fila] },
+      ],
+      {
+        categorias: new Map([["volquete", activa(CAT)]]),
+        ubicaciones: catalogos.ubicaciones,
+      },
+    );
     expect(prep.ok && prep.errores).toEqual([]);
+    expect(prep.ok && prep.categorias).toEqual([
+      { nombre: "Grúa", tipoMedidor: "HORAS" },
+    ]);
     expect(prep.ok && prep.validas[0].equipo).toMatchObject({
       codigo: "EQ-09",
-      categoriaId: CAT,
-      ubicacionId: UBI,
+      categoria: { nombre: "Grúa" },
+      ubicacion: { id: UBI },
       numeroSerie: "SN1",
       horometro: 1500,
       estadoOperativo: "OPERATIVO",

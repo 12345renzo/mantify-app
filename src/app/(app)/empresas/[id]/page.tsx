@@ -59,10 +59,12 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
-  const actor = await exigirSuperadminEnPagina();
+  // Acceso y lecturas a la vez: solo se usan si es superadmin (si no, redirige y se descartan).
+  const acceso = exigirSuperadminEnPagina();
   const { lector } = await reposPlataforma();
-  const [r, planes] = await Promise.all([
-    obtenerEmpresa(actor, id, lector),
+  const [, r, planes] = await Promise.all([
+    acceso,
+    obtenerEmpresa(acceso, id, lector),
     lector.listarPlanes(),
   ]);
   if (!r.ok) throw r.error;
@@ -255,7 +257,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
             <h2 className="mb-3 text-base font-semibold tracking-[-0.02em]">
               Acciones
             </h2>
-            <AccionesFila empresa={empresa} planes={planes} hoy={hoy} />
+            <AccionesFila empresa={empresa} planes={planes} hoy={hoy} refrescar />
           </section>
 
           <section className={`${tarjeta} p-5 sm:p-6`}>

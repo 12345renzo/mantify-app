@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ROLES_EMPRESA } from "../domain/permisos";
+import { sanearBusqueda, valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
 
 const opcional = (max: number) =>
   z
@@ -112,3 +113,74 @@ export const cambiarClaveSchema = z
     message: "No coincide con la nueva contraseña.",
     path: ["repetir"],
   });
+
+// --- Tablas de Personal (tabla compartida). Las dos van en la misma página, así que cada una lleva su
+// prefijo en la URL: c… cuentas, p… personal (?cq=…&ppagina=2). Un valor raro cae en su valor por defecto.
+const busqueda = z
+  .string()
+  .transform((v) => sanearBusqueda(v) ?? "")
+  .catch("");
+const paginaUrl = z.coerce.number().int().min(1).max(100_000).catch(1);
+const direccion = z.enum(["asc", "desc"]).catch("asc");
+
+export const consultaCuentasSchema = z.object({
+  q: busqueda,
+  estado: z.enum(["todas", "activas", "inactivas"]).catch("todas"),
+  rol: z.enum(ROLES_EMPRESA).optional().catch(undefined),
+  pagina: paginaUrl,
+  orden: z.enum(["rol", "correo", "acceso"]).catch("rol"),
+  dir: direccion,
+});
+export type ConsultaCuentas = z.output<typeof consultaCuentasSchema>;
+
+export const consultaPersonasSchema = z.object({
+  q: busqueda,
+  estado: z.enum(["todas", "activas", "baja"]).catch("todas"),
+  cargo: z.uuid().optional().catch(undefined),
+  pagina: paginaUrl,
+  orden: z.enum(["estado", "apellidos"]).catch("estado"),
+  dir: direccion,
+});
+export type ConsultaPersonas = z.output<typeof consultaPersonasSchema>;
+
+const POR_DEFECTO_CUENTAS = consultaCuentasSchema.parse({});
+const POR_DEFECTO_PERSONAS = consultaPersonasSchema.parse({});
+
+function leerConPrefijo<T>(
+  esquema: z.ZodType<T>,
+  prefijo: string,
+  fuente: ParamsUrl | URLSearchParams,
+): T {
+  const v = valoresUrl(fuente);
+  return esquema.parse(
+    Object.fromEntries(
+      Object.entries(v)
+        .filter(([k]) => k.startsWith(prefijo))
+        .map(([k, x]) => [k.slice(prefijo.length), x]),
+    ),
+  );
+}
+
+// Solo lo que no es por defecto, con el prefijo de su tabla.
+function aParamsConPrefijo(
+  k: Record<string, unknown>,
+  defecto: Record<string, unknown>,
+  prefijo: string,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(k)
+      .filter(([c, x]) => x !== undefined && x !== "" && x !== defecto[c])
+      .map(([c, x]) => [prefijo + c, String(x)]),
+  );
+}
+
+export const leerConsultaCuentas = (f: ParamsUrl | URLSearchParams) =>
+  leerConPrefijo(consultaCuentasSchema, "c", f);
+export const leerConsultaPersonas = (f: ParamsUrl | URLSearchParams) =>
+  leerConPrefijo(consultaPersonasSchema, "p", f);
+export const cuentasAParams = (k: ConsultaCuentas) =>
+  aParamsConPrefijo(k, POR_DEFECTO_CUENTAS, "c");
+export const personasAParams = (k: ConsultaPersonas) =>
+  aParamsConPrefijo(k, POR_DEFECTO_PERSONAS, "p");
+export const CLAVES_CUENTAS = Object.keys(consultaCuentasSchema.shape).map((k) => `c${k}`);
+export const CLAVES_PERSONAS = Object.keys(consultaPersonasSchema.shape).map((k) => `p${k}`);

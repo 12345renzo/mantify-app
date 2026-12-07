@@ -1,7 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   IconoCalendario,
-  IconoCargo,
   IconoCatalogo,
   IconoEmpresa,
   IconoEquipo,
@@ -154,17 +153,9 @@ export const NAVEGACION: GrupoNav[] = [
         roles: ["PLANIFICADOR", "GERENTE"],
       },
       {
-        etiqueta: "Cargos",
-        descripcion: "Cargos del personal.",
-        icono: IconoCargo,
-        color: "var(--mod-personas)",
-        href: "/cargos",
-        // El gerente solo consulta; editar es del planificador.
-        roles: ["PLANIFICADOR", "GERENTE"],
-      },
-      {
-        etiqueta: "Catálogos",
-        descripcion: "Listas editables por empresa.",
+        // Los cargos van dentro, solo para planificador (edita) y gerente (consulta).
+        etiqueta: "Catálogos y Cargos",
+        descripcion: "Listas de la empresa y cargos del personal.",
         icono: IconoCatalogo,
         color: "var(--mod-catalogos)",
         href: "/catalogos",

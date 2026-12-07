@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 import { boton } from "@/shared/ui/estilos";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
 import { FormularioCuenta } from "./formulario-cuenta";
+import { INVALIDA_PERSONAL } from "./personal-cache";
 
 type Props = Omit<ComponentProps<typeof FormularioCuenta>, "onListo"> & {
   textoDisparador: string;
@@ -22,14 +23,14 @@ export function ModalCuenta({
   estilo = "boton",
   ...formulario
 }: Props) {
-  const router = useRouter();
+  const cache = useQueryClient();
   const [abierto, setAbierto] = useState(false);
   const [vez, setVez] = useState(0);
 
-  // Al cerrar se recarga la lista (cupo, cuentas). No antes: se perdería la clave en pantalla.
+  // Al cerrar se vuelven a pedir cupo y tablas. No antes: la clave sigue en pantalla hasta «Listo».
   const cerrar = () => {
     setAbierto(false);
-    router.refresh();
+    for (const queryKey of INVALIDA_PERSONAL) void cache.invalidateQueries({ queryKey });
   };
 
   return (

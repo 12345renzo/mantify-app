@@ -1,6 +1,6 @@
 import "server-only";
 import { unzipSync } from "fflate";
-import { readSheet } from "read-excel-file/node";
+import readXlsxFile, { readSheet } from "read-excel-file/node";
 import { DomainError } from "@/shared/kernel/errors";
 import { err, ok } from "@/shared/kernel/result";
 import { LIMITES_IMPORTACION } from "../domain/importacion";
@@ -38,6 +38,20 @@ export const lectorExcel: LectorExcel = {
     try {
       const filas = await readSheet(Buffer.from(bytes));
       return ok(filas as unknown[][]);
+    } catch {
+      return err(new DomainError("VALIDATION", "XLSX_DANADO"));
+    }
+  },
+
+  async leerHojas(bytes) {
+    if (!zipSeguro(bytes)) {
+      return err(new DomainError("VALIDATION", "ZIP_SOSPECHOSO"));
+    }
+    try {
+      const hojas = await readXlsxFile(Buffer.from(bytes));
+      return ok(
+        hojas.map((h) => ({ nombre: h.sheet, filas: h.data as unknown[][] })),
+      );
     } catch {
       return err(new DomainError("VALIDATION", "XLSX_DANADO"));
     }

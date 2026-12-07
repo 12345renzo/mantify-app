@@ -16,3 +16,12 @@ export function valoresUrl(fuente: ParamsUrl | URLSearchParams) {
     Object.entries(fuente).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]),
   );
 }
+
+// Solo letras, números, espacio y . _ / - @ : el texto va dentro de un filtro de PostgREST.
+export function sanearBusqueda(texto: string | undefined): string | null {
+  const t = (texto ?? "")
+    .replace(/[^\p{L}\p{N} ._/@-]/gu, "")
+    .trim()
+    .slice(0, 40);
+  return t || null;
+}

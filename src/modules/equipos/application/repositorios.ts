@@ -6,7 +6,7 @@ import type {
   EstadoOperativo,
   OrigenLectura,
 } from "../domain/equipo";
-import type { FilaImportada } from "../domain/importacion";
+import type { HojaLeida, Importacion } from "../domain/importacion";
 import type { ConsultaEquipos, DatosEquipo } from "./esquemas";
 
 export type EquipoFila = {
@@ -80,10 +80,20 @@ export type ResultadoFilaImportada =
       error: "HOROMETRO_MENOR" | "DUPLICADO" | "CATALOGO" | "DATOS";
     };
 
-// Lee la primera hoja de un .xlsx como filas de celdas. Rechaza zips sospechosos.
+// Lee un .xlsx como filas de celdas. Rechaza zips sospechosos.
 export interface LectorExcel {
+  // Solo la primera hoja.
   leer(bytes: Uint8Array): Promise<Result<unknown[][]>>;
+  // Todas las hojas, con su nombre y en su orden.
+  leerHojas(bytes: Uint8Array): Promise<Result<HojaLeida[]>>;
 }
+
+// Lo que devuelve la base al importar: cada fila de equipo y los nombres que creó.
+export type ResultadoImportacion = {
+  filas: ResultadoFilaImportada[];
+  categoriasCreadas: string[];
+  ubicacionesCreadas: string[];
+};
 
 export interface EquiposRepositorio {
   crear(
@@ -110,8 +120,9 @@ export interface EquiposRepositorio {
     esCorreccion: boolean;
     motivo: string | null;
   }): Promise<Result<void>>;
-  // Una sola llamada a la base; cada fila se guarda o falla por separado.
+  // Una sola llamada a la base: primero las categorías y ubicaciones nuevas, luego cada equipo (cada fila
+  // se guarda o falla por separado).
   importar(
-    filas: { fila: number; equipo: FilaImportada }[],
-  ): Promise<Result<ResultadoFilaImportada[]>>;
+    datos: Pick<Importacion, "categorias" | "ubicaciones" | "validas">,
+  ): Promise<Result<ResultadoImportacion>>;
 }

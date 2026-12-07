@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { esFechaISO } from "@/shared/kernel/fechas";
-import { valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
+import { sanearBusqueda, valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
 import {
   CODIGO_VALIDO,
   ESTADOS_OPERATIVOS,
@@ -90,14 +90,7 @@ export const movilizacionSchema = z.object({
 });
 export type MovilizacionEntrada = z.output<typeof movilizacionSchema>;
 
-// Solo letras, números, espacio y . _ / - : el texto va dentro de un filtro de PostgREST.
-export function sanearBusqueda(texto: string | undefined): string | null {
-  const t = (texto ?? "")
-    .replace(/[^\p{L}\p{N} ._/-]/gu, "")
-    .trim()
-    .slice(0, 40);
-  return t || null;
-}
+export { sanearBusqueda };
 
 // Lista de equipos (tabla compartida): lo que pide la URL, la página y el GET. Un valor raro cae en su
 // valor por defecto, nunca en error (la URL se puede escribir a mano).
@@ -115,6 +108,7 @@ export const consultaEquiposSchema = z.object({
   categoria: z.uuid().optional().catch(undefined),
 });
 export type ConsultaEquipos = z.output<typeof consultaEquiposSchema>;
+export const CLAVES_CONSULTA_EQUIPOS = Object.keys(consultaEquiposSchema.shape);
 
 export const leerConsultaEquipos = (fuente: ParamsUrl | URLSearchParams) =>
   consultaEquiposSchema.parse(valoresUrl(fuente));

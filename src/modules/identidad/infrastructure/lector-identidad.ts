@@ -2,96 +2,160 @@ import "server-only";
 import type { Actor } from "@/shared/kernel/actor";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { SupabaseServidor } from "@/shared/supabase/server";
-import type { LectorIdentidad, Personal } from "../application/consultas";
+import { POR_PAGINA_TABLA } from "@/shared/kernel/pagina";
+import { paginaSegura } from "@/shared/supabase/pagina";
+import type { LectorIdentidad } from "../application/consultas";
 import { nombreCompleto } from "../domain/reglas-persona-cuenta";
+
+// Cuenta ↔ persona (usuarios.persona_id, única): se embebe en los dos sentidos en la misma consulta.
+const FK_CUENTA = "usuarios_persona_id_empresa_id_fkey";
+
+// null: la empresa del usuario (RLS), para pedirla a la vez que el acceso.
+const filtroEmpresa =
+  (empresaId: string | null) => (col: "id" | "empresa_id") =>
+    empresaId ? { [col]: empresaId } : {};
+
+// Un embebido 1 a 1 puede llegar como objeto o como lista de uno, según cómo lo detecte PostgREST.
+function unaFila<T>(x: T | T[] | null | undefined): T | null {
+  return Array.isArray(x) ? (x[0] ?? null) : (x ?? null);
+}
 
 export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
   return {
-    async personal(empresaId): Promise<Personal | null> {
-      // null: la del usuario (RLS), para pedirla a la vez que el acceso.
-      const de = (col: "id" | "empresa_id") => (empresaId ? { [col]: empresaId } : {});
-      const [empresa, personas, cuentas, usados, tope, cargos] = await Promise.all([
-        db
-          .from("empresas")
-          .select("id, nombre")
-          .match(de("id"))
-          .maybeSingle(),
-        db
-          .from("personas")
-          .select(
-            "id, nombres, apellidos, tipo_documento, numero_documento, cargo_id, cargo:cargos!personas_cargo_fkey(nombre), telefono, tipo_vinculo, estado",
-          )
-          .match(de("empresa_id"))
-          .order("estado")
-          .order("apellidos")
-          .limit(500),
-        db
-          .from("usuarios")
-          .select(
-            "id, correo, rol, persona_id, estado, debe_cambiar_clave, ultimo_acceso_en",
-          )
-          .match(de("empresa_id"))
-          .order("rol")
-          .order("correo"),
+    async resumen(empresaId) {
+      const de = filtroEmpresa(empresaId);
+      const activos = () =>
         db
           .from("usuarios")
           .select("id", { count: "exact", head: true })
           .match(de("empresa_id"))
-          .eq("estado", "ACTIVA"),
-        db.rpc("cupo_cuentas", { p_empresa_id: empresaId }),
-        db
-          .from("cargos")
-          .select("id, nombre, activo")
-          .match(de("empresa_id"))
-          .order("nombre")
-          .limit(500),
-      ]);
-      for (const r of [empresa, personas, cuentas, usados, tope, cargos]) {
+          .eq("estado", "ACTIVA");
+      const [empresa, usados, tope, cargos, libres, sinPersona, planificador] =
+        await Promise.all([
+          db.from("empresas").select("id, nombre").match(de("id")).maybeSingle(),
+          activos(),
+          db.rpc("cupo_cuentas", { p_empresa_id: empresaId }),
+          db
+            .from("cargos")
+            .select("id, nombre, activo")
+            .match(de("empresa_id"))
+            .order("nombre")
+            .limit(500),
+          // Activas con su cuenta (si tiene): las que no tienen son las libres.
+          db
+            .from("personas")
+            .select(`id, nombres, apellidos, cuenta:usuarios!${FK_CUENTA}(id)`)
+            .match(de("empresa_id"))
+            .eq("estado", "ACTIVA")
+            .order("apellidos")
+            .limit(500),
+          activos().is("persona_id", null),
+          activos().eq("rol", "PLANIFICADOR").not("persona_id", "is", null),
+        ]);
+      for (const r of [empresa, usados, tope, cargos, libres, sinPersona, planificador]) {
         if (r.error) throw aDomainError(r.error);
       }
       if (!empresa.data) return null;
-
-      const filasPersonas = personas.data ?? [];
-      const nombrePorId = new Map(
-        filasPersonas.map((p) => [p.id, nombreCompleto(p)]),
-      );
-      const cuentaPorPersona = new Map(
-        (cuentas.data ?? []).flatMap((c) =>
-          c.persona_id ? [[c.persona_id, c.id] as const] : [],
-        ),
-      );
-
       return {
         empresa: { id: empresa.data.id, nombre: empresa.data.nombre },
         cupo: { usados: usados.count ?? 0, maximo: tope.data ?? null },
         cargos: cargos.data ?? [],
-        personas: filasPersonas.map((p) => ({
-          id: p.id,
-          nombres: p.nombres,
-          apellidos: p.apellidos,
-          documento: p.numero_documento
-            ? `${p.tipo_documento} ${p.numero_documento}`
-            : null,
-          tipoDocumento: p.tipo_documento,
-          numeroDocumento: p.numero_documento,
-          cargo: p.cargo?.nombre ?? null,
-          cargoId: p.cargo_id,
-          telefono: p.telefono,
-          tipoVinculo: p.tipo_vinculo,
-          activa: p.estado === "ACTIVA",
-          cuentaId: cuentaPorPersona.get(p.id) ?? null,
-        })),
-        cuentas: (cuentas.data ?? []).map((c) => ({
-          id: c.id,
-          correo: c.correo,
-          rol: c.rol,
-          persona: c.persona_id
-            ? { id: c.persona_id, nombre: nombrePorId.get(c.persona_id) ?? "—" }
-            : null,
-          activa: c.estado === "ACTIVA",
-          debeCambiarClave: c.debe_cambiar_clave,
-          ultimoAcceso: c.ultimo_acceso_en,
-        })),
+        personasLibres: (libres.data ?? [])
+          .filter((p) => !unaFila(p.cuenta))
+          .map((p) => ({ id: p.id, nombre: `${p.apellidos}, ${p.nombres}` })),
+        cuentasLibres: sinPersona.count ?? 0,
+        tienePlanificador: (planificador.count ?? 0) > 0,
+      };
+    },
+
+    async cuentasPagina(empresaId, k) {
+      const consultar = (pagina: number) => {
+        let q = db
+          .from("usuarios")
+          .select(
+            `id, correo, rol, persona_id, estado, debe_cambiar_clave, ultimo_acceso_en, persona:personas!${FK_CUENTA}(nombres, apellidos)`,
+            { count: "exact" },
+          )
+          .match(filtroEmpresa(empresaId)("empresa_id"));
+        if (k.estado !== "todas") q = q.eq("estado", k.estado === "activas" ? "ACTIVA" : "INACTIVA");
+        if (k.rol) q = q.eq("rol", k.rol);
+        // k.q ya viene saneada (sanearBusqueda en el schema).
+        if (k.q) q = q.ilike("correo", `%${k.q}%`);
+        const asc = k.dir === "asc";
+        q =
+          k.orden === "acceso"
+            ? q.order("ultimo_acceso_en", { ascending: asc, nullsFirst: false })
+            : q.order(k.orden, { ascending: asc });
+        const desde = (pagina - 1) * POR_PAGINA_TABLA;
+        return q.order("correo").order("id").range(desde, desde + POR_PAGINA_TABLA - 1);
+      };
+      const r = await paginaSegura(consultar, k.pagina);
+      if (r.error) throw aDomainError(r.error);
+      return {
+        total: r.count ?? 0,
+        pagina: r.pagina,
+        filas: (r.data ?? []).map((c) => {
+          const p = unaFila(c.persona);
+          return {
+            id: c.id,
+            correo: c.correo,
+            rol: c.rol,
+            persona: c.persona_id && p ? { id: c.persona_id, nombre: nombreCompleto(p) } : null,
+            activa: c.estado === "ACTIVA",
+            debeCambiarClave: c.debe_cambiar_clave,
+            ultimoAcceso: c.ultimo_acceso_en,
+          };
+        }),
+      };
+    },
+
+    async personasPagina(empresaId, k) {
+      const consultar = (pagina: number) => {
+        let q = db
+          .from("personas")
+          .select(
+            `id, nombres, apellidos, tipo_documento, numero_documento, cargo_id, cargo:cargos!personas_cargo_fkey(nombre), telefono, tipo_vinculo, estado, cuenta:usuarios!${FK_CUENTA}(id, rol)`,
+            { count: "exact" },
+          )
+          .match(filtroEmpresa(empresaId)("empresa_id"));
+        if (k.estado !== "todas") q = q.eq("estado", k.estado === "activas" ? "ACTIVA" : "BAJA");
+        if (k.cargo) q = q.eq("cargo_id", k.cargo);
+        if (k.q) {
+          const t = `%${k.q}%`;
+          q = q.or(`nombres.ilike.${t},apellidos.ilike.${t},numero_documento.ilike.${t}`);
+        }
+        const asc = k.dir === "asc";
+        if (k.orden === "estado") q = q.order("estado", { ascending: asc });
+        const desde = (pagina - 1) * POR_PAGINA_TABLA;
+        return q
+          .order("apellidos", { ascending: k.orden === "estado" || asc })
+          .order("nombres")
+          .order("id")
+          .range(desde, desde + POR_PAGINA_TABLA - 1);
+      };
+      const r = await paginaSegura(consultar, k.pagina);
+      if (r.error) throw aDomainError(r.error);
+      return {
+        total: r.count ?? 0,
+        pagina: r.pagina,
+        filas: (r.data ?? []).map((p) => {
+          const cuenta = unaFila(p.cuenta);
+          return {
+            id: p.id,
+            nombres: p.nombres,
+            apellidos: p.apellidos,
+            documento: p.numero_documento ? `${p.tipo_documento} ${p.numero_documento}` : null,
+            tipoDocumento: p.tipo_documento,
+            numeroDocumento: p.numero_documento,
+            cargo: p.cargo?.nombre ?? null,
+            cargoId: p.cargo_id,
+            telefono: p.telefono,
+            tipoVinculo: p.tipo_vinculo,
+            activa: p.estado === "ACTIVA",
+            cuentaId: cuenta?.id ?? null,
+            rolCuenta: cuenta?.rol ?? null,
+          };
+        }),
       };
     },
 

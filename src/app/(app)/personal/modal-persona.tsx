@@ -15,6 +15,7 @@ import { IconoMas } from "@/shared/ui/iconos";
 import { PieFormulario } from "@/shared/ui/formulario-modal";
 import { Modal } from "@/shared/ui/modal";
 import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
+import { INVALIDA_PERSONAL } from "@/modules/identidad/ui/personal-cache";
 import { crearPersonaAction, type EstadoIdentidad } from "./actions";
 
 export function ModalPersona({ cargos }: { cargos: OpcionCargo[] }) {
@@ -60,6 +61,7 @@ function FormularioPersona({
   // La acción refresca la lista; si salió bien, el modal se cierra.
   const f = useFormulario<EstadoIdentidad>({
     accion: crearPersonaAction,
+    invalidar: INVALIDA_PERSONAL,
     onListo,
     validar: (fd) => erroresZod(personaSchema, valoresDe(fd, CAMPOS_PERSONA)),
   });

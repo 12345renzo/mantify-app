@@ -5,10 +5,19 @@ import {
   type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
 import type { Actor } from "@/shared/kernel/actor";
-import { ok, type Result } from "@/shared/kernel/result";
-import type { CodigoCatalogo } from "../domain/catalogos";
-import type { CambiarActivoEntrada, ElementoEntrada } from "./esquemas";
-import type { CatalogosRepositorio, Elemento } from "./repositorios";
+import { DomainError } from "@/shared/kernel/errors";
+import { err, ok, type Result } from "@/shared/kernel/result";
+import { CATALOGOS, puedeVerCatalogo, type CodigoCatalogo } from "../domain/catalogos";
+import type {
+  CambiarActivoEntrada,
+  ConsultaCatalogo,
+  ElementoEntrada,
+} from "./esquemas";
+import type {
+  CatalogosRepositorio,
+  Elemento,
+  ListaCatalogo,
+} from "./repositorios";
 
 // Todos los roles de la empresa leen (los usan en sus formularios); solo el planificador escribe.
 export async function listarCatalogo(
@@ -18,6 +27,41 @@ export async function listarCatalogo(
 ): Promise<Result<Elemento[]>> {
   const r = await leerConPermiso(actor, "leer", "catalogos", repos.catalogos.listar(catalogo, null));
   return r.ok ? ok(r.value.datos) : r;
+}
+
+// Una página de un catálogo (tabla compartida). Las categorías de equipo van en el mismo viaje cuando el
+// catálogo tiene esa columna. Los cargos, solo planificador y gerente (puedeVerCatalogo).
+export async function listarCatalogoPagina(
+  actor: ActorEntrada,
+  consulta: ConsultaCatalogo,
+  repos: { catalogos: CatalogosRepositorio },
+): Promise<Result<ListaCatalogo>> {
+  const usaCategoria = CATALOGOS[consulta.c].campos.some((c) => c.tipo === "categoria");
+  const r = await leerConPermiso(
+    actor,
+    "leer",
+    "catalogos",
+    Promise.all([
+      repos.catalogos.pagina(consulta),
+      usaCategoria
+        ? repos.catalogos.listar("categorias_equipo", null)
+        : Promise.resolve([]),
+    ]),
+  );
+  if (!r.ok) return r;
+  if (!puedeVerCatalogo(consulta.c, r.value.actor.rol)) {
+    return err(new DomainError("FORBIDDEN", "módulo de cargos"));
+  }
+  const [pagina, categorias] = r.value.datos;
+  return ok({
+    ...pagina,
+    catalogo: consulta.c,
+    categorias: categorias.map((c) => ({
+      id: c.id,
+      nombre: String(c.valores.nombre),
+      activo: c.activo,
+    })),
+  });
 }
 
 // Crea si no trae id; si lo trae, edita. La empresa sale del actor, nunca del formulario.

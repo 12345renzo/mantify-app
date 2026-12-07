@@ -26,19 +26,17 @@ async function cupo(page: Page) {
   return Number.parseInt(texto, 10);
 }
 
-const fila = (page: Page) => page.locator("tbody tr", { hasText: CORREO });
+// Tras guardar, el cupo se vuelve a pedir solo (React Query): esperar a que llegue.
+async function esperarCupo(page: Page, n: number) {
+  await expect(page.locator(".cifra").first()).toHaveText(new RegExp(`^${n}\\D`));
+}
 
-// Las cuentas paginan de a 5 y cada corrida deja una inactiva: busca la página de esta cuenta.
+const fila = (page: Page) => page.locator("tbody tr:visible", { hasText: CORREO });
+
+// La tabla de cuentas busca por correo en la base (?cq=): la fila sale en la primera página.
 async function irAFila(page: Page) {
-  for (let n = 1; n <= 30; n++) {
-    // Tras cerrar un modal la página se refresca y Firefox aborta el goto (NS_BINDING_ABORTED): reintentar.
-    await page
-      .goto(`/personal?cuentas=${n}`)
-      .catch(() => page.goto(`/personal?cuentas=${n}`));
-    await page.waitForLoadState("networkidle");
-    if (await fila(page).count()) return;
-  }
-  throw new Error(`${CORREO} no aparece en las cuentas`);
+  await page.goto(`/personal?cq=${encodeURIComponent(CORREO)}`);
+  await expect(fila(page)).toBeVisible();
 }
 
 async function claveMostrada(page: Page, dialogo: string) {
@@ -80,7 +78,7 @@ test("crear → desactivar (baja el cupo) → reactivar con persona → entrar",
   await claveMostrada(page, "Nueva cuenta");
   await irAFila(page);
   await expect(fila(page)).toContainText(`Eva ${APELLIDO}`);
-  expect(await cupo(page)).toBe(inicial + 1);
+  await esperarCupo(page, inicial + 1);
 
   // 2. Desactivar: queda inactiva, sin persona, y libera el cupo.
   await fila(page).getByRole("button", { name: "Desactivar" }).click();
@@ -91,7 +89,7 @@ test("crear → desactivar (baja el cupo) → reactivar con persona → entrar",
   await expect(
     fila(page).getByRole("button", { name: "Asignar personal" }),
   ).toHaveCount(0);
-  expect(await cupo(page)).toBe(inicial);
+  await esperarCupo(page, inicial);
 
   // 3. Reactivar con la persona que quedó libre; el correo viene ya escrito.
   await fila(page).getByRole("button", { name: "Reactivar" }).click();
@@ -108,7 +106,7 @@ test("crear → desactivar (baja el cupo) → reactivar con persona → entrar",
   const clave = await claveMostrada(page, "Reactivar cuenta");
   await expect(fila(page)).toContainText(`Eva ${APELLIDO}`);
   await expect(fila(page)).not.toContainText("Inactiva");
-  expect(await cupo(page)).toBe(inicial + 1);
+  await esperarCupo(page, inicial + 1);
 
   // 4. La cuenta reactivada entra con la clave nueva.
   await entrar(page, CORREO, clave);

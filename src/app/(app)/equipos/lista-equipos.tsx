@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  CLAVES_CONSULTA_EQUIPOS,
   consultaAParams,
   leerConsultaEquipos,
   type ConsultaEquipos,
@@ -29,6 +30,7 @@ export function ListaEquipos({ inicial }: { inicial: ConsultaEquipos }) {
     inicial,
     consultaAParams,
     leerConsultaEquipos,
+    CLAVES_CONSULTA_EQUIPOS,
   );
   const [texto, setTexto] = useState(inicial.q);
   const r = useQuery(equiposCache.lista(consulta));

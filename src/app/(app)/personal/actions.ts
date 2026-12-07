@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import { cambiarRolCuenta } from "@/modules/identidad/application/cambiar-rol-cuenta";
@@ -45,7 +44,7 @@ const primerError = (e: z.ZodError) =>
 
 // La base rechaza un cargo desactivado (lo demás ya lo revisó Zod).
 const CARGO_INVALIDO =
-  "Revisa los datos. Si el cargo está desactivado, actívalo en Catálogos o elige otro.";
+  "Revisa los datos. Si el cargo está desactivado, actívalo en Catálogos y Cargos → Cargos o elige otro.";
 
 const MENSAJES_CUENTA = {
   CONFLICT:
@@ -87,7 +86,6 @@ export async function crearPersonaAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: "Persona registrada." };
 }
 
@@ -123,7 +121,6 @@ export async function crearCuentaAction(
     await reposIdentidad(),
   );
   if (!r.ok) return { valores, error: mensajeError(r.error, MENSAJES_CUENTA) };
-  refresh();
   return {
     aviso: true,
     exito: "Cuenta creada.",
@@ -165,7 +162,7 @@ export async function asignarPersonaAction(
     await reposIdentidad(),
   );
   if (!r.ok) return { valores, error: mensajeError(r.error, MENSAJES_CUENTA) };
-  // Sin refresh: la página pasaría a "cuenta ya asignada" y se perdería la clave antes de verla.
+  // La lista se vuelve a pedir al cerrar el modal (ModalCuenta), después de que se vea la clave.
   return { aviso: true, exito: "Cuenta asignada.", credenciales: r.value };
 }
 
@@ -188,7 +185,6 @@ export async function darBajaAction(
       }),
     };
   }
-  refresh();
   return {
     aviso: true,
     exito: "Persona dada de baja. Su cuenta quedó libre y sin acceso.",
@@ -215,7 +211,6 @@ export async function reactivarAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: "Persona de vuelta en la cuadrilla." };
 }
 
@@ -244,7 +239,6 @@ export async function editarPersonaAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: "Datos guardados." };
 }
 
@@ -270,7 +264,6 @@ export async function cambiarRolAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: "Rol actualizado." };
 }
 
@@ -294,6 +287,5 @@ export async function desactivarCuentaAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: "Cuenta desactivada. Su persona quedó libre." };
 }

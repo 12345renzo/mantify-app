@@ -3297,6 +3297,7 @@ export type Database = {
     Views: {
       v_empresas_estado: {
         Row: {
+          correo_contacto: string | null;
           cuentas: number | null;
           creado_en: string | null;
           dias_gracia: number | null;
@@ -3305,10 +3306,12 @@ export type Database = {
           estado_empresa: string | null;
           fecha_fin: string | null;
           fecha_inicio: string | null;
+          logo_ruta: string | null;
           membresia_id: string | null;
           motivo_inactivacion: string | null;
           nombre: string | null;
           plan_id: string | null;
+          razon_social: string | null;
           ruc: string | null;
         };
         Relationships: [
@@ -3636,7 +3639,7 @@ export type Database = {
       };
       es_superadmin: { Args: never; Returns: boolean };
       guardar_mi_firma: { Args: { p_ruta: string }; Returns: undefined };
-      importar_equipos: { Args: { p_filas: Json }; Returns: Json };
+      importar_flota: { Args: { p_datos: Json }; Returns: Json };
       marcar_clave_cambiada: { Args: never; Returns: undefined };
       mi_acceso: {
         Args: never;

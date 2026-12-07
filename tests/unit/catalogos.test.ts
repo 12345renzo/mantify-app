@@ -3,11 +3,18 @@ import {
   cambiarActivoElemento,
   guardarElemento,
   listarCatalogo,
+  listarCatalogoPagina,
 } from "@/modules/catalogos/application/casos-uso";
-import { esquemaElemento } from "@/modules/catalogos/application/esquemas";
+import {
+  consultaCatalogoAParams,
+  esquemaElemento,
+  leerConsultaCatalogo,
+} from "@/modules/catalogos/application/esquemas";
 import {
   CATALOGOS,
   CODIGOS_CATALOGO,
+  GRUPOS_CATALOGO,
+  puedeVerCatalogo,
   layoutValido,
   type CodigoCatalogo,
 } from "@/modules/catalogos/domain/catalogos";
@@ -32,6 +39,10 @@ function fakes() {
   const log: string[] = [];
   const catalogos: CatalogosRepositorio = {
     listar: async (c, e) => (log.push(`listar:${c}:${e}`), []),
+    pagina: async (k) => (
+      log.push(`pagina:${k.c}:${k.pagina}`),
+      { filas: [{ id: ID, activo: true, valores: { nombre: "SECRETO" } }], total: 1, pagina: 1 }
+    ),
     crear: async (c, e, d) => (
       log.push(`crear:${c}:${e}:${JSON.stringify(d)}`),
       ok(undefined)
@@ -206,5 +217,76 @@ describe("casos de uso de catálogos", () => {
     expect(s.ok).toBe(false);
     // Ninguna escritura.
     expect(f.log.filter((l) => !l.startsWith("listar:"))).toEqual([]);
+  });
+});
+
+describe("lista de catálogos (tabla compartida)", () => {
+  it("los grupos de la pantalla cubren todos los catálogos (cargos en Personal), sin repetidos", () => {
+    const enGrupos = GRUPOS_CATALOGO.flatMap((g) => [...g.catalogos]);
+    expect([...enGrupos].sort()).toEqual([...CODIGOS_CATALOGO].sort());
+    expect(new Set(enGrupos).size).toBe(enGrupos.length);
+    expect(GRUPOS_CATALOGO.find((g) => g.titulo === "Personal")?.catalogos).toEqual(["cargos"]);
+  });
+
+  it("cargos: solo planificador y gerente; los demás catálogos, todos", () => {
+    for (const rol of ["PLANIFICADOR", "GERENTE"]) expect(puedeVerCatalogo("cargos", rol)).toBe(true);
+    for (const rol of ["TECNICO", "SUPERVISOR", null]) {
+      expect(puedeVerCatalogo("cargos", rol)).toBe(false);
+      expect(puedeVerCatalogo("ubicaciones", rol)).toBe(true);
+    }
+  });
+
+  it("consulta: valores raros → por defecto; cargos es un catálogo más", () => {
+    expect(leerConsultaCatalogo({})).toEqual({
+      c: CODIGOS_CATALOGO[0],
+      q: "",
+      estado: "todos",
+      pagina: 1,
+      orden: "natural",
+      dir: "asc",
+    });
+    expect(leerConsultaCatalogo({ c: "usuarios", estado: "x", orden: "id", pagina: "-3" })).toEqual(
+      leerConsultaCatalogo({}),
+    );
+    expect(leerConsultaCatalogo({ c: "cargos" }).c).toBe("cargos");
+    expect(leerConsultaCatalogo({ q: "a,b)%" }).q).toBe("ab");
+  });
+
+  it("ida y vuelta por la URL (el catálogo siempre va)", () => {
+    const k = leerConsultaCatalogo({
+      c: "motivos_parada",
+      q: "falla",
+      estado: "inactivos",
+      pagina: "3",
+      orden: "principal",
+      dir: "desc",
+    });
+    expect(leerConsultaCatalogo(consultaCatalogoAParams(k))).toEqual(k);
+    expect(consultaCatalogoAParams(leerConsultaCatalogo({ c: "cargos" }))).toEqual({ c: "cargos" });
+  });
+
+  it("listarCatalogoPagina: sin sesión no devuelve datos; categorías solo si el catálogo las usa", async () => {
+    const f = fakes();
+    const sin = await listarCatalogoPagina(null, leerConsultaCatalogo({}), f);
+    expect(!sin.ok && sin.error.code).toBe("UNAUTHENTICATED");
+    const ubic = await listarCatalogoPagina(actor("TECNICO"), leerConsultaCatalogo({}), f);
+    expect(ubic.ok && ubic.value.catalogo).toBe("ubicaciones");
+    const conCat = CODIGOS_CATALOGO.find((c) =>
+      CATALOGOS[c].campos.some((x) => x.tipo === "categoria"),
+    )!;
+    f.log.length = 0;
+    await listarCatalogoPagina(actor("TECNICO"), leerConsultaCatalogo({ c: conCat }), f);
+    expect(f.log).toContain("listar:categorias_equipo:null");
+  });
+
+  it("listarCatalogoPagina de cargos: solo planificador y gerente", async () => {
+    const k = leerConsultaCatalogo({ c: "cargos" });
+    for (const rol of ["TECNICO", "SUPERVISOR"]) {
+      const r = await listarCatalogoPagina(actor(rol), k, fakes());
+      expect(!r.ok && r.error.code).toBe("FORBIDDEN");
+    }
+    for (const rol of ["PLANIFICADOR", "GERENTE"]) {
+      expect((await listarCatalogoPagina(actor(rol), k, fakes())).ok).toBe(true);
+    }
   });
 });

@@ -9,7 +9,10 @@ import {
   type CodigoCatalogo,
   type Valores,
 } from "../domain/catalogos";
-import type { CatalogosRepositorio } from "../application/repositorios";
+import { POR_PAGINA_TABLA } from "@/shared/kernel/pagina";
+import { paginaSegura } from "@/shared/supabase/pagina";
+import type { ConsultaCatalogo } from "../application/esquemas";
+import type { CatalogosRepositorio, Elemento } from "../application/repositorios";
 
 // Una sola implementación para las 11 tablas. El nombre de tabla sale de la lista cerrada CODIGOS_CATALOGO
 // y las columnas, de la definición del catálogo; el cast solo calla al cliente tipado, que no acepta uniones.
@@ -31,6 +34,40 @@ const unaFila = (n: number): Result<void> =>
     ? err(new DomainError("NOT_FOUND", "elemento no existe"))
     : ok(undefined);
 
+function aElemento(c: CodigoCatalogo, f: Record<string, unknown>): Elemento {
+  const def = CATALOGOS[c];
+  return {
+    id: String(f.id),
+    activo: Boolean(f.activo),
+    valores: Object.fromEntries(
+      def.campos.map((campo) => {
+        const v = f[campo.clave];
+        // numeric llega como texto desde PostgREST.
+        return [
+          campo.clave,
+          campo.tipo === "numero" && v !== null ? Number(v) : (v as Valores[string]),
+        ];
+      }),
+    ),
+  };
+}
+
+// Filtros, orden y rango de una página en una sola consulta (con el total). La búsqueda va sobre el
+// campo principal (nombre o descripción) y ya viene saneada.
+function consultaPagina(db: SupabaseServidor, k: ConsultaCatalogo, pagina: number) {
+  const def = CATALOGOS[k.c];
+  let q = tabla(db, k.c).select("*", { count: "exact" });
+  if (k.estado !== "todos") q = q.eq("activo", k.estado === "activos");
+  if (k.q) q = q.ilike(def.principal as "nombre", `%${k.q}%`);
+  if (k.orden === "principal") {
+    q = q.order(def.principal as "nombre", { ascending: k.dir === "asc" });
+  } else {
+    for (const col of def.ordenarPor) q = q.order(col as "nombre", { nullsFirst: false });
+  }
+  const desde = (pagina - 1) * POR_PAGINA_TABLA;
+  return q.order("id").range(desde, desde + POR_PAGINA_TABLA - 1);
+}
+
 export function crearCatalogosRepositorio(
   db: SupabaseServidor,
 ): CatalogosRepositorio {
@@ -44,22 +81,19 @@ export function crearCatalogosRepositorio(
       }
       const { data, error } = await q.limit(1000);
       if (error) throw aDomainError(error);
-      return (data as unknown as Record<string, unknown>[]).map((f) => ({
-        id: String(f.id),
-        activo: Boolean(f.activo),
-        valores: Object.fromEntries(
-          def.campos.map((campo) => {
-            const v = f[campo.clave];
-            // numeric llega como texto desde PostgREST.
-            return [
-              campo.clave,
-              campo.tipo === "numero" && v !== null
-                ? Number(v)
-                : (v as Valores[string]),
-            ];
-          }),
+      return (data as unknown as Record<string, unknown>[]).map((f) => aElemento(c, f));
+    },
+
+    async pagina(k) {
+      const r = await paginaSegura((p) => consultaPagina(db, k, p), k.pagina);
+      if (r.error) throw aDomainError(r.error);
+      return {
+        filas: ((r.data ?? []) as unknown as Record<string, unknown>[]).map((f) =>
+          aElemento(k.c, f),
         ),
-      }));
+        total: r.count ?? 0,
+        pagina: r.pagina,
+      };
     },
 
     async crear(c, empresaId, v) {

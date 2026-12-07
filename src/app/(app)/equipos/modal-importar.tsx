@@ -13,16 +13,18 @@ import { useModal } from "@/shared/ui/formulario-modal";
 import { useFormulario } from "@/shared/ui/use-formulario";
 import { Modal } from "@/shared/ui/modal";
 import { equiposCache } from "@/modules/equipos/ui/equipos-cache";
+import { catalogosCache } from "@/modules/catalogos/ui/catalogos-cache";
 import { importarAction, type EstadoImportacion } from "./actions";
 
 export function ModalImportar() {
   const cache = useQueryClient();
   const m = useModal();
-  // Al cerrar (haya importado o no) se vuelve a pedir la flota y las opciones: la importación puede
-  // haber creado equipos, categorías y ubicaciones.
+  // Al cerrar (haya importado o no) se vuelve a pedir la flota, sus opciones y los catálogos: la
+  // importación puede haber creado equipos, categorías y ubicaciones.
   const cerrar = () => {
     m.cerrar();
     void cache.invalidateQueries({ queryKey: equiposCache.todo });
+    void cache.invalidateQueries({ queryKey: catalogosCache.todo });
   };
   return (
     <>
@@ -33,7 +35,7 @@ export function ModalImportar() {
         abierto={m.abierto}
         onCerrar={cerrar}
         titulo="Importar equipos desde Excel"
-        descripcion="Crea los equipos nuevos y actualiza los existentes por código. Las filas con error se informan sin detener el resto."
+        descripcion="Guarda las categorías y ubicaciones nuevas, crea los equipos nuevos y actualiza los existentes por código. Las filas con error se informan sin detener el resto."
       >
         <FormImportar key={m.vez} onCerrar={cerrar} />
       </Modal>
@@ -63,7 +65,13 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
   const error = f.errores.archivo ?? estado.error;
 
   if (estado.resumen) {
-    const { creados, actualizados, errores } = estado.resumen;
+    const {
+      creados,
+      actualizados,
+      errores,
+      categoriasCreadas,
+      ubicacionesCreadas,
+    } = estado.resumen;
     return (
       <div className="flex flex-col gap-4 p-6">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -79,11 +87,16 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
             color={errores.length ? "text-bad" : "text-muted"}
           />
         </div>
+        <Nuevas titulo="Categorías nuevas" nombres={categoriasCreadas} />
+        <Nuevas titulo="Ubicaciones nuevas" nombres={ubicacionesCreadas} />
         {errores.length > 0 && (
           <div className="max-h-64 overflow-y-auto rounded-lg border border-bad/30">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-bad-soft text-left">
                 <tr>
+                  <th className="px-4 py-2 text-xs font-semibold text-bad">
+                    Hoja
+                  </th>
                   <th className="px-4 py-2 text-xs font-semibold text-bad">
                     Fila
                   </th>
@@ -94,7 +107,8 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
               </thead>
               <tbody className="divide-y divide-border">
                 {errores.map((e) => (
-                  <tr key={`${e.fila}-${e.motivo}`}>
+                  <tr key={`${e.hoja}-${e.fila}-${e.motivo}`}>
+                    <td className="px-4 py-2">{e.hoja}</td>
                     <td className="px-4 py-2 font-mono tabular-nums">
                       {e.fila}
                     </td>
@@ -126,8 +140,9 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
       <ol className="flex flex-col gap-5 p-6">
         <Paso n={1} titulo="Descarga el formato">
           <p className="mb-3 text-sm text-muted">
-            Un Excel con las columnas listas y, en otras hojas, las categorías y
-            ubicaciones de tu empresa para copiar sus nombres.
+            Un Excel con las instrucciones, las categorías y ubicaciones de tu
+            empresa (ahí puedes agregar nuevas) y la hoja «Equipos» con listas
+            para elegir.
           </p>
           <a
             href="/api/equipos/plantilla"
@@ -138,9 +153,11 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
             Descargar formato
           </a>
         </Paso>
-        <Paso n={2} titulo="Llena la hoja «Equipos»">
+        <Paso n={2} titulo="Llénalo">
           <p className="text-sm text-muted">
-            Una fila por equipo, sin cambiar la primera fila.
+            Agrega al final de «Categorías» y «Ubicaciones» las que falten y
+            luego llena «Equipos»: una fila por equipo, sin cambiar la primera
+            fila.
           </p>
           <details className="group mt-2 text-sm">
             <summary className="cursor-pointer font-medium text-primary select-none">
@@ -191,6 +208,16 @@ function FormImportar({ onCerrar }: { onCerrar: () => void }) {
         </button>
       </div>
     </form>
+  );
+}
+
+function Nuevas({ titulo, nombres }: { titulo: string; nombres: string[] }) {
+  if (nombres.length === 0) return null;
+  return (
+    <p className="text-sm">
+      <span className="font-semibold">{titulo}:</span>{" "}
+      <span className="text-muted">{nombres.join(", ")}</span>
+    </p>
   );
 }
 

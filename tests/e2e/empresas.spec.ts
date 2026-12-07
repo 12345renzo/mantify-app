@@ -73,3 +73,38 @@ test("Editar: sube el logo y queda en el detalle de la empresa", async ({ page }
   await expect(page.getByRole("img", { name: "Logo de la empresa" })).toBeVisible();
   await expect(page.getByText("Prueba E2E Corte 4 S.A.C.")).toBeVisible();
 });
+
+test("tabla: buscar por RUC, filtrar y ordenar los resuelve la base sin repintar la página", async ({ page }) => {
+  await entrar(page);
+  const rsc: string[] = [];
+  // Solo cuenta volver a pintar /empresas (los enlaces de las filas y del menú se precargan, eso no).
+  page.on("request", (r) => {
+    if (r.headers()["rsc"] && new URL(r.url()).pathname === "/empresas") rsc.push(r.url());
+  });
+  const listo = () => expect(page.locator('[data-resultados][aria-busy="true"]')).toHaveCount(0);
+  const filas = page.locator("tbody tr:visible");
+
+  await page.getByRole("searchbox", { name: "Buscar por nombre o RUC" }).fill(RUC);
+  await expect(page).toHaveURL(new RegExp(`q=${RUC}`));
+  await listo();
+  await expect(filas).toHaveCount(1);
+  await expect(filas.first()).toContainText(RUC);
+
+  await page.getByRole("searchbox", { name: "Buscar por nombre o RUC" }).fill("");
+  await page.getByLabel("Estado", { exact: true }).selectOption("INACTIVA");
+  await expect(page).toHaveURL(/estado=INACTIVA/);
+  await listo();
+  for (const f of await filas.all()) await expect(f).toContainText("Inactiva");
+
+  await page.getByLabel("Estado", { exact: true }).selectOption("");
+  await page.getByRole("button", { name: /^Vence/ }).click();
+  await expect(page).toHaveURL(/orden=vence/);
+  await listo();
+  expect(rsc).toEqual([]);
+
+  // El enlace se comparte: otra pestaña abre la misma consulta.
+  const otra = await page.context().newPage();
+  await otra.goto(page.url());
+  await expect(otra.locator("th", { hasText: "Vence" })).toHaveAttribute("aria-sort", "ascending");
+  await otra.close();
+});

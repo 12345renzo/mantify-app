@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { z } from "zod";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
 import {
@@ -69,7 +68,6 @@ export async function guardarElementoAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: datos.data.id ? "Cambios guardados." : "Elemento creado." };
 }
 
@@ -95,6 +93,5 @@ export async function cambiarActivoAction(
       }),
     };
   }
-  refresh();
   return { aviso: true, exito: datos.data.activo ? "Activado." : "Desactivado." };
 }

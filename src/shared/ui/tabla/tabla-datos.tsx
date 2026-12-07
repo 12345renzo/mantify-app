@@ -9,7 +9,7 @@ import {
   type ReactTable,
   type RowData,
 } from "@tanstack/react-table";
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { POR_PAGINA_TABLA, paginasDe } from "@/shared/kernel/pagina";
 import { PildoraCarga } from "../carga-filtros";
 import { campo } from "../estilos";
@@ -33,11 +33,15 @@ export function useTablaManual<T extends { id: string }, O extends string>({
 }: {
   columnas: ColumnDef<FuncionesTabla, T>[];
   filas: T[];
-  orden: O;
+  // null: el orden natural de la consulta (ninguna columna marcada).
+  orden: O | null;
   dir: "asc" | "desc";
   alOrdenar: (orden: O, dir: "asc" | "desc") => void;
 }) {
-  const sorting = useMemo(() => [{ id: orden, desc: dir === "desc" }], [orden, dir]);
+  const sorting = useMemo(
+    () => (orden ? [{ id: orden, desc: dir === "desc" }] : []),
+    [orden, dir],
+  );
   return useTable({
     features: funcionesTabla,
     columns: columnas,
@@ -85,17 +89,19 @@ export function TablaDatos<T extends RowData>({
   const ordenables = tabla.getAllLeafColumns().filter((c) => c.getCanSort());
   const actual = tabla.state.sorting[0];
   const nombre = (h: unknown, id: string) => (typeof h === "string" ? h : id);
+  // Puede haber dos tablas en la página (Personal) o la ruta anterior conservada oculta.
+  const idOrden = useId();
   return (
     <>
       {cargando && <PildoraCarga texto={textoCarga} />}
       {/* Celular: sin encabezados, el orden se elige aquí. */}
       {ordenables.length > 0 && filas.length > 1 && (
         <div className="border-b border-border px-5 py-3 sm:hidden">
-          <label htmlFor="orden-tabla" className="sr-only">
+          <label htmlFor={idOrden} className="sr-only">
             Ordenar por
           </label>
           <select
-            id="orden-tabla"
+            id={idOrden}
             key={actual ? `${actual.id}:${actual.desc}` : ""}
             defaultValue={actual ? `${actual.id}:${actual.desc ? "desc" : "asc"}` : ""}
             onChange={(ev) => {
@@ -104,6 +110,7 @@ export function TablaDatos<T extends RowData>({
             }}
             className={`${campo} min-h-11`}
           >
+            {!actual && <option value="">Ordenar: predeterminado</option>}
             {ordenables.flatMap((c) => {
               const n = nombre(c.columnDef.header, c.id);
               return [

@@ -7,6 +7,7 @@ import {
   type CodigoCatalogo,
   type Valores,
 } from "../domain/catalogos";
+import { sanearBusqueda, valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
 
 export const catalogoSchema = z.enum(CODIGOS_CATALOGO);
 
@@ -106,3 +107,33 @@ export const cambiarActivoSchema = z.object({
   activo: z.enum(["true", "false"]).transform((v) => v === "true"),
 });
 export type CambiarActivoEntrada = z.output<typeof cambiarActivoSchema>;
+
+// Lista de un catálogo (tabla compartida). `c` es el catálogo. Un valor raro cae en su valor por defecto.
+// Orden: "natural" = el del catálogo (ordenarPor); "principal" = por su nombre.
+export const consultaCatalogoSchema = z.object({
+  c: catalogoSchema.catch(CODIGOS_CATALOGO[0]),
+  q: z
+    .string()
+    .transform((v) => sanearBusqueda(v) ?? "")
+    .catch(""),
+  estado: z.enum(["todos", "activos", "inactivos"]).catch("todos"),
+  pagina: z.coerce.number().int().min(1).max(100_000).catch(1),
+  orden: z.enum(["natural", "principal"]).catch("natural"),
+  dir: z.enum(["asc", "desc"]).catch("asc"),
+});
+export type ConsultaCatalogo = z.output<typeof consultaCatalogoSchema>;
+export const CLAVES_CONSULTA_CATALOGO = Object.keys(consultaCatalogoSchema.shape);
+
+export const leerConsultaCatalogo = (fuente: ParamsUrl | URLSearchParams): ConsultaCatalogo =>
+  consultaCatalogoSchema.parse(valoresUrl(fuente));
+
+// A la URL el catálogo y lo que no es por defecto.
+export function consultaCatalogoAParams(k: ConsultaCatalogo): Record<string, string> {
+  const p: Record<string, string> = { c: k.c };
+  if (k.q) p.q = k.q;
+  if (k.estado !== "todos") p.estado = k.estado;
+  if (k.pagina !== 1) p.pagina = String(k.pagina);
+  if (k.orden !== "natural") p.orden = k.orden;
+  if (k.dir !== "asc") p.dir = k.dir;
+  return p;
+}

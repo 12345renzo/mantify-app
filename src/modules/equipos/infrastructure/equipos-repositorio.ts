@@ -1,19 +1,18 @@
 import "server-only";
 import { DomainError } from "@/shared/kernel/errors";
-import { POR_PAGINA_TABLA, paginasDe } from "@/shared/kernel/pagina";
+import { POR_PAGINA_TABLA } from "@/shared/kernel/pagina";
+import { paginaSegura } from "@/shared/supabase/pagina";
 import { err, ok } from "@/shared/kernel/result";
 import { aDomainError } from "@/shared/supabase/errores";
 import type { Database } from "@/shared/supabase/database.types";
 import type { SupabaseServidor } from "@/shared/supabase/server";
+import type { RefCatalogo } from "../domain/importacion";
 import type {
   EstadoMovilizacion,
   EstadoOperativo,
   OrigenLectura,
 } from "../domain/equipo";
-import type {
-  ConsultaEquipos,
-  DatosEquipo,
-} from "../application/esquemas";
+import type { ConsultaEquipos, DatosEquipo } from "../application/esquemas";
 import type {
   EquipoFila,
   EquiposRepositorio,
@@ -30,7 +29,11 @@ const COLUMNA_ORDEN = {
 } as const;
 
 // Filtros, orden y rango de una página de la lista, en una sola consulta (con el total).
-function consultaPagina(db: SupabaseServidor, c: ConsultaEquipos, pagina: number) {
+function consultaPagina(
+  db: SupabaseServidor,
+  c: ConsultaEquipos,
+  pagina: number,
+) {
   let q = db
     .from("equipos")
     .select("*", { count: "exact" })
@@ -128,27 +131,18 @@ export function crearLectorEquipos(db: SupabaseServidor): LectorEquipos {
 
     async pagina(c) {
       // Los nombres (y las categorías del filtro) van a la vez que la página: un viaje.
-      const [primera, n] = await Promise.all([
-        consultaPagina(db, c, c.pagina),
+      const [r, n] = await Promise.all([
+        paginaSegura((p) => consultaPagina(db, c, p), c.pagina),
         nombres(db),
       ]);
-      let { data, error, count } = primera;
-      let pagina = c.pagina;
-      // Pedida más allá del final (URL vieja, o tras borrar/filtrar): se sirve la última que existe, con
-      // los mismos filtros. Solo en este caso hay más viajes.
-      if (pagina > 1 && (error?.code === "PGRST103" || data?.length === 0)) {
-        const total = count ?? (await consultaPagina(db, c, 1)).count ?? 0;
-        pagina = paginasDe(total);
-        ({ data, error, count } = await consultaPagina(db, c, pagina));
-      }
-      if (error) throw aDomainError(error);
+      if (r.error) throw aDomainError(r.error);
       const categorias = [...n.categoria.values()]
         .map((x) => ({ id: x.id, nombre: x.nombre }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
       return {
-        filas: (data ?? []).map((f) => aFila(f, n)),
-        total: count ?? 0,
-        pagina,
+        filas: (r.data ?? []).map((f) => aFila(f, n)),
+        total: r.count ?? 0,
+        pagina: r.pagina,
         categorias,
       };
     },
@@ -294,23 +288,46 @@ export function crearEquiposRepositorio(
       return ok(undefined);
     },
 
-    async importar(filas) {
-      const { data, error } = await db.rpc("importar_equipos", {
-        p_filas: filas.map(({ fila, equipo: e }) => ({
-          fila,
-          codigo: e.codigo,
-          categoria_id: e.categoriaId,
-          ubicacion_id: e.ubicacionId,
-          marca: e.marca,
-          modelo: e.modelo,
-          numero_serie: e.numeroSerie,
-          id_externo: e.idExterno,
-          estado_operativo: e.estadoOperativo,
-          horometro: e.horometro,
-        })),
+    async importar({ categorias, ubicaciones, validas }) {
+      // Guardada → *_id; nueva de este archivo → nombre (la base la busca tras crearla).
+      const ref = (r: RefCatalogo | null, campo: string) =>
+        r === null
+          ? {}
+          : "id" in r
+            ? { [`${campo}_id`]: r.id }
+            : { [campo]: r.nombre };
+      const { data, error } = await db.rpc("importar_flota", {
+        p_datos: {
+          categorias: categorias.map((c) => ({
+            nombre: c.nombre,
+            tipo_medidor: c.tipoMedidor,
+          })),
+          ubicaciones,
+          filas: validas.map(({ fila, equipo: e }) => ({
+            fila,
+            codigo: e.codigo,
+            ...ref(e.categoria, "categoria"),
+            ...ref(e.ubicacion, "ubicacion"),
+            marca: e.marca,
+            modelo: e.modelo,
+            numero_serie: e.numeroSerie,
+            id_externo: e.idExterno,
+            estado_operativo: e.estadoOperativo,
+            horometro: e.horometro,
+          })),
+        },
       });
       if (error) return err(aDomainError(error));
-      return ok(data as ResultadoFilaImportada[]);
+      const r = data as {
+        filas: ResultadoFilaImportada[];
+        categorias: string[];
+        ubicaciones: string[];
+      };
+      return ok({
+        filas: r.filas,
+        categoriasCreadas: r.categorias,
+        ubicacionesCreadas: r.ubicaciones,
+      });
     },
   };
 }

@@ -22,6 +22,7 @@ import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { formatoFecha, formatoMoneda } from "@/shared/ui/formato";
 import { Modal } from "@/shared/ui/modal";
 import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
+import { INVALIDA_EMPRESAS } from "@/modules/plataforma/ui/empresas-cache";
 import {
   darDeBajaAction,
   editarEmpresaAction,
@@ -38,10 +39,13 @@ export function AccionesFila({
   empresa,
   planes,
   hoy,
+  refrescar = false,
 }: {
   empresa: EmpresaResumen;
   planes: Plan[];
   hoy: FechaISO;
+  // Ficha de la empresa (se pinta en el servidor): además de la caché, se vuelve a pintar.
+  refrescar?: boolean;
 }) {
   const baja = useModal();
   const renovar = useModal();
@@ -91,6 +95,7 @@ export function AccionesFila({
         descripcion={`¿Estás seguro de dar de baja a ${empresa.nombre}?`}
       >
         <FormBaja
+          refrescar={refrescar}
           key={baja.vez}
           empresaId={empresa.id}
           diasPerdidos={Math.max(dias, 0)}
@@ -105,6 +110,7 @@ export function AccionesFila({
         descripcion={`${empresa.nombre}. 30 días al precio actual del plan elegido.`}
       >
         <FormRenovar
+          refrescar={refrescar}
           key={renovar.vez}
           empresa={empresa}
           planes={planes}
@@ -121,6 +127,7 @@ export function AccionesFila({
         descripcion="El plan no se cambia aquí: se elige al renovar."
       >
         <FormEditar
+          refrescar={refrescar}
           key={editar.vez}
           empresa={empresa}
           onCerrar={editar.cerrar}
@@ -134,15 +141,18 @@ function FormBaja({
   empresaId,
   diasPerdidos,
   onCerrar,
+  refrescar,
 }: {
   empresaId: string;
   diasPerdidos: number;
   onCerrar: () => void;
+  refrescar: boolean;
 }) {
   const f = useFormulario<EstadoFormulario>({
     accion: darDeBajaAction,
     onListo: onCerrar,
-    refrescar: true,
+    refrescar,
+    invalidar: INVALIDA_EMPRESAS,
   });
   return (
     <form {...f.form}>
@@ -168,16 +178,19 @@ function FormRenovar({
   planes,
   inicio,
   onCerrar,
+  refrescar,
 }: {
   empresa: EmpresaResumen;
   planes: Plan[];
   inicio: FechaISO;
   onCerrar: () => void;
+  refrescar: boolean;
 }) {
   const f = useFormulario<EstadoFormulario>({
     accion: renovarEmpresaAction,
     onListo: onCerrar,
-    refrescar: true,
+    refrescar,
+    invalidar: INVALIDA_EMPRESAS,
     validar: (fd) =>
       erroresZod(
         renovarEmpresaSchema,
@@ -270,14 +283,17 @@ function FormRenovar({
 function FormEditar({
   empresa,
   onCerrar,
+  refrescar,
 }: {
   empresa: EmpresaResumen;
   onCerrar: () => void;
+  refrescar: boolean;
 }) {
   const f = useFormulario<EstadoFormulario>({
     accion: editarEmpresaAction,
     onListo: onCerrar,
-    refrescar: true,
+    refrescar,
+    invalidar: INVALIDA_EMPRESAS,
     validar: (fd) =>
       validarEmpresa(
         editarEmpresaSchema,
