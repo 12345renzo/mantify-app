@@ -36,11 +36,13 @@ import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
 import { erroresZod, useFormulario } from "@/shared/ui/use-formulario";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
+import { intervencionesCache } from "@/modules/intervenciones/ui/intervenciones-cache";
+
+// Toda escritura deja vieja la lista (React Query). `refrescar`: además vuelve a pintar la página del
+// servidor (detalle, OT); la lista no lo necesita, se actualiza sola al invalidarse.
+const INVALIDA = [intervencionesCache.todo];
 import { Clave } from "../trabajos/modales-trabajo";
-import {
-  pdfVistaPrevia,
-  precargarLogoPdf,
-} from "./vista-previa-pdf";
+import { pdfVistaPrevia, precargarLogoPdf } from "./vista-previa-pdf";
 import {
   cerrarAction,
   cerrarOtAction,
@@ -138,6 +140,7 @@ export function ModalF40({
   backlog,
   ahora,
   yo,
+  refrescar = true,
 }: {
   modo: Modo;
   opciones: OpcionesIntervencion;
@@ -145,6 +148,7 @@ export function ModalF40({
   backlog?: BacklogOt;
   ahora: string;
   yo: Yo;
+  refrescar?: boolean;
 }) {
   const m = useModal();
   // La hora que trae la página es la de cuando se cargó (puede ser de ayer si la pestaña quedó
@@ -186,6 +190,7 @@ export function ModalF40({
           backlog={backlog}
           ahora={ahoraAlAbrir}
           yo={yo}
+          refrescar={refrescar}
           onCerrar={m.cerrar}
         />
       </Modal>
@@ -200,6 +205,7 @@ function FormF40({
   backlog,
   ahora,
   yo,
+  refrescar,
   onCerrar,
 }: {
   modo: Modo;
@@ -208,6 +214,7 @@ function FormF40({
   backlog?: BacklogOt;
   ahora: string;
   yo: Yo;
+  refrescar: boolean;
   onCerrar: () => void;
 }) {
   const accion = {
@@ -240,7 +247,8 @@ function FormF40({
   const f = useFormulario<EstadoIntervencion>({
     accion,
     onListo: onCerrar,
-    refrescar: true,
+    refrescar,
+    invalidar: INVALIDA,
     validar,
     preparar: conFotosF40,
     // 4 y 6: el error de la diferencia (mínimo 1, máximo 24 en horas) sale mientras se escribe.
@@ -1292,7 +1300,11 @@ function FormF40({
                         />
                       )}
                       <span className="flex items-center gap-1.5">
-                        <input type="checkbox" name="quitarFotos" value={x.id} />
+                        <input
+                          type="checkbox"
+                          name="quitarFotos"
+                          value={x.id}
+                        />
                         Quitar foto {i + 1} ({ETAPA[x.etapa]})
                       </span>
                     </label>
@@ -1424,9 +1436,11 @@ type ParaVb = Pick<IntervencionDetalle, "id" | "codigo" | "equipo">;
 export function ModalVb({
   intervencion: p,
   modo,
+  refrescar = true,
 }: {
   intervencion: ParaVb;
   modo: "aprobar" | "observar";
+  refrescar?: boolean;
 }) {
   const m = useModal();
   return (
@@ -1446,7 +1460,13 @@ export function ModalVb({
         }
         descripcion={`${p.codigo} · ${p.equipo}`}
       >
-        <FormVb key={m.vez} intervencion={p} modo={modo} onCerrar={m.cerrar} />
+        <FormVb
+          key={m.vez}
+          intervencion={p}
+          modo={modo}
+          refrescar={refrescar}
+          onCerrar={m.cerrar}
+        />
       </Modal>
     </>
   );
@@ -1455,16 +1475,19 @@ export function ModalVb({
 function FormVb({
   intervencion: p,
   modo,
+  refrescar,
   onCerrar,
 }: {
   intervencion: ParaVb;
   modo: "aprobar" | "observar";
+  refrescar: boolean;
   onCerrar: () => void;
 }) {
   const f = useFormulario<EstadoIntervencion>({
     accion: vbAction,
     onListo: onCerrar,
-    refrescar: true,
+    refrescar,
+    invalidar: INVALIDA,
     validar: (fd) => erroresZod(vbSchema, Object.fromEntries(fd)),
   });
   const { estado, pendiente } = f;
@@ -1546,6 +1569,7 @@ function FormEliminar({ id, onCerrar }: { id: string; onCerrar: () => void }) {
   const f = useFormulario<EstadoIntervencion>({
     accion: eliminarAction,
     onListo: onCerrar,
+    invalidar: INVALIDA,
   });
   const { estado, pendiente } = f;
   return (

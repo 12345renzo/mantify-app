@@ -17,11 +17,17 @@ test("Excel mensual: elige año y mes y descarga el .xlsx", async ({ page }) => 
   await expect(generar).toBeDisabled();
   await expect(modal.getByLabel("Mes")).toBeDisabled();
 
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
+  const hoy = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+  }).format(new Date());
   const anio = Number(hoy.slice(0, 4));
   // Opciones leídas del propio select (allTextContents sobre <option> en un <dialog> tumba la pestaña en Firefox).
   const opciones = (l: string) =>
-    modal.getByLabel(l).evaluate((s: HTMLSelectElement) => [...s.options].filter((o) => !o.disabled).map((o) => o.text));
+    modal
+      .getByLabel(l)
+      .evaluate((s: HTMLSelectElement) =>
+        [...s.options].filter((o) => !o.disabled).map((o) => o.text),
+      );
   const anios = await opciones("Año");
   expect(anios[0]).toBe(String(anio));
   expect(anios.at(-1)).toBe("2026");
@@ -35,9 +41,16 @@ test("Excel mensual: elige año y mes y descarga el .xlsx", async ({ page }) => 
   await expect(generar).toBeEnabled();
 
   const t0 = Date.now();
-  const [descarga] = await Promise.all([page.waitForEvent("download"), generar.click()]);
+  const [descarga] = await Promise.all([
+    page.waitForEvent("download"),
+    generar.click(),
+  ]);
   console.log("ms", Date.now() - t0);
-  expect(descarga.suggestedFilename()).toBe(`intervenciones-${hoy.slice(0, 7)}.xlsx`);
-  await descarga.saveAs("/tmp/claude-1000/s/095676075583/scratchpad/mensual.xlsx");
+  expect(descarga.suggestedFilename()).toBe(
+    `intervenciones-${hoy.slice(0, 7)}.xlsx`,
+  );
+  await descarga.saveAs(
+    "/tmp/claude-1000/s/095676075583/scratchpad/mensual.xlsx",
+  );
   await expect(modal).toBeHidden();
 });

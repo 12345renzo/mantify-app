@@ -91,3 +91,39 @@ export function tiraSemana(filas: Fila[], hoy: FechaISO) {
 export function diaPorDefecto(_filas: Fila[], hoy: FechaISO): FechaISO {
   return hoy;
 }
+
+// Pestañas de la lista. El supervisor valida u observa: no tiene «Observados» (esos vuelven al técnico).
+export const VISTAS_LISTA = {
+  registro: "Registro",
+  validar: "Por validar",
+  observados: "Observados",
+} as const;
+export type VistaLista = keyof typeof VISTAS_LISTA;
+export const vistasDe = (rol: string | null): VistaLista[] =>
+  rol === "SUPERVISOR"
+    ? ["registro", "validar"]
+    : ["registro", "validar", "observados"];
+
+// Período del Registro y chips de motivo.
+export const MODOS_LISTA = { dia: "Día", mes: "Mes", todas: "Todas" } as const;
+export const MOTIVOS_LISTA = [
+  "PM1",
+  "PM2",
+  "PM3",
+  "PM4",
+  "MCI",
+  "MCP",
+  "MEJORATIVO",
+  "PREDICTIVO",
+  "ENGRASE",
+  "INSPECCION",
+  "BACKLOG",
+  "CAMPANA",
+  "OTROS",
+] as const;
+
+// Último día del mes "AAAA-MM".
+export function finDeMes(mes: string): FechaISO {
+  const [a, m] = mes.split("-").map(Number);
+  return `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}` as FechaISO;
+}

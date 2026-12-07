@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { intervencionesCache } from "@/modules/intervenciones/ui/intervenciones-cache";
 import { LIMITES_IMPORTACION } from "@/modules/equipos/domain/importacion";
 import { COLUMNAS_PLANTILLA } from "@/modules/intervenciones/domain/importacion";
 import { IconoDescargar } from "@/shared/ui/iconos";
@@ -14,11 +15,12 @@ import { useFormulario } from "@/shared/ui/use-formulario";
 import { importarAction, type EstadoImportacion } from "./actions";
 
 export function ModalImportar() {
-  const router = useRouter();
+  const cache = useQueryClient();
   const m = useModal();
+  // Al cerrar (haya importado o no) se vuelve a pedir la lista.
   const cerrar = () => {
     m.cerrar();
-    router.refresh();
+    void cache.invalidateQueries({ queryKey: intervencionesCache.todo });
   };
   return (
     <>

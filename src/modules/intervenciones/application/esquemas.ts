@@ -6,7 +6,17 @@ import {
   texto,
 } from "@/modules/trabajos/application/esquemas";
 import { esFechaISO } from "@/shared/kernel/fechas";
+import {
+  sanearBusqueda,
+  valoresUrl,
+  type ParamsUrl,
+} from "@/shared/kernel/pagina";
 import { esFechaHora } from "../domain/duracion";
+import {
+  MOTIVOS_LISTA,
+  VISTAS_LISTA,
+  type VistaLista,
+} from "../domain/listado";
 import {
   RESPONSABLES_DEMORA,
   RESPONSABLES_PARADA,
@@ -62,8 +72,10 @@ const responsable = {
   responsableExterno: textoOpcional(120),
 };
 const reglaResponsable = {
-  check: (d: { responsableId: string | null; responsableExterno: string | null }) =>
-    (d.responsableId === null) !== (d.responsableExterno === null),
+  check: (d: {
+    responsableId: string | null;
+    responsableExterno: string | null;
+  }) => (d.responsableId === null) !== (d.responsableExterno === null),
   error: {
     path: ["responsableExterno"],
     message: "Elige a la persona responsable o escribe el nombre del externo.",
@@ -109,12 +121,18 @@ const f40 = {
   lugar: texto(120, "Escribe el lugar de intervención."),
   frente: texto(120, "Escribe el proyecto o frente de trabajo."),
   areaParada: z.enum(
-    Object.keys(RESPONSABLES_PARADA) as [ResponsableParada, ...ResponsableParada[]],
+    Object.keys(RESPONSABLES_PARADA) as [
+      ResponsableParada,
+      ...ResponsableParada[],
+    ],
     "Elige el responsable de la parada.",
   ),
   areaParadaOtro: textoOpcional(80),
   areaDemora: z.enum(
-    Object.keys(RESPONSABLES_DEMORA) as [ResponsableDemora, ...ResponsableDemora[]],
+    Object.keys(RESPONSABLES_DEMORA) as [
+      ResponsableDemora,
+      ...ResponsableDemora[],
+    ],
     "Elige el responsable de la demora.",
   ),
   areaDemoraOtro: textoOpcional(80),
@@ -122,11 +140,12 @@ const f40 = {
   sistemas: z.array(z.uuid()).max(30),
   sistemaOtro: textoOpcional(120),
   tareas: z
-    .array(
-      z.object({ descripcion: texto(500, "Describe la tarea.", true) }),
-    )
+    .array(z.object({ descripcion: texto(500, "Describe la tarea.", true) }))
     .min(1, "Describe al menos un trabajo realizado.")
-    .max(MAX_TAREAS, `El formato admite hasta ${MAX_TAREAS} tareas: agrupa algunas.`),
+    .max(
+      MAX_TAREAS,
+      `El formato admite hasta ${MAX_TAREAS} tareas: agrupa algunas.`,
+    ),
   materiales: z
     .array(
       z.object({
@@ -163,7 +182,10 @@ const f40 = {
 const reglaSistemas = {
   check: (d: { sistemas: string[]; sistemaOtro: string | null }) =>
     d.sistemas.length > 0 || d.sistemaOtro !== null,
-  error: { path: ["sistemas"], message: "Marca al menos un sistema intervenido." },
+  error: {
+    path: ["sistemas"],
+    message: "Marca al menos un sistema intervenido.",
+  },
 };
 
 // «Otros» en 12 o 13 exige escribir cuál (3 a 80 caracteres).
@@ -179,14 +201,16 @@ const reglaParadaOtro = {
   check: (d: ConOtros) => otroValido(d.areaParada, d.areaParadaOtro),
   error: {
     path: ["areaParadaOtro"],
-    message: "Escribe cuál es el otro responsable de la parada (mínimo 3 caracteres).",
+    message:
+      "Escribe cuál es el otro responsable de la parada (mínimo 3 caracteres).",
   },
 };
 const reglaDemoraOtro = {
   check: (d: ConOtros) => otroValido(d.areaDemora, d.areaDemoraOtro),
   error: {
     path: ["areaDemoraOtro"],
-    message: "Escribe cuál es el otro responsable de la demora (mínimo 3 caracteres).",
+    message:
+      "Escribe cuál es el otro responsable de la demora (mínimo 3 caracteres).",
   },
 };
 
@@ -272,14 +296,22 @@ export const cerrarOtSchema = z
     causas: z.array(z.string().trim().min(1).max(60)).max(10),
     causaOtra: textoOpcional(60),
     accion: textoOpcional(1000, true),
-    estadoFinal: z.enum(["OPERATIVO", "OPERATIVO_CON_RESTRICCIONES", "INOPERATIVO"], "Elige el estado final del equipo."),
+    estadoFinal: z.enum(
+      ["OPERATIVO", "OPERATIVO_CON_RESTRICCIONES", "INOPERATIVO"],
+      "Elige el estado final del equipo.",
+    ),
     proxHorometro: z
       .string()
       .trim()
-      .refine((v) => v === "" || /^\d{1,7}(\.\d)?$/.test(v), "Un horómetro válido.")
+      .refine(
+        (v) => v === "" || /^\d{1,7}(\.\d)?$/.test(v),
+        "Un horómetro válido.",
+      )
       .transform((v) => (v === "" ? null : Number(v))),
     proxTipo: textoOpcional(40),
-    pendientes: z.array(z.string().trim().min(1).max(500)).max(10, "Hasta 10 pendientes."),
+    pendientes: z
+      .array(z.string().trim().min(1).max(500))
+      .max(10, "Hasta 10 pendientes."),
     generarBacklogs: z
       .string()
       .optional()
@@ -311,3 +343,47 @@ export const mesUrl = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
   .refine((m) => esFechaISO(`${m}-01`));
+
+// Consulta de la lista (URL, GET y llave de React Query): lo raro cae en su valor por defecto. `fecha` y
+// `mes` sin valor = el día de hoy (lo decide el servidor, con la hora de Perú).
+export const consultaIntervencionesSchema = z.object({
+  vista: z
+    .enum(Object.keys(VISTAS_LISTA) as [VistaLista, ...VistaLista[]])
+    .catch("registro"),
+  modo: z.enum(["dia", "mes", "todas"]).catch("dia"),
+  fecha: fechaUrl.optional().catch(undefined),
+  mes: mesUrl.optional().catch(undefined),
+  motivo: z.enum(MOTIVOS_LISTA).optional().catch(undefined),
+  q: z
+    .string()
+    .transform((v) => sanearBusqueda(v) ?? "")
+    .catch(""),
+  tabla: z.literal("1").optional().catch(undefined),
+  pagina: z.coerce.number().int().min(1).max(100_000).catch(1),
+});
+export type ConsultaIntervenciones = z.output<
+  typeof consultaIntervencionesSchema
+>;
+export const CLAVES_CONSULTA_INTERVENCIONES = Object.keys(
+  consultaIntervencionesSchema.shape,
+);
+
+export const leerConsultaIntervenciones = (
+  fuente: ParamsUrl | URLSearchParams,
+) => consultaIntervencionesSchema.parse(valoresUrl(fuente));
+
+// A la URL (y al GET) solo lo que no es el valor por defecto.
+export function consultaIntervencionesAParams(
+  c: ConsultaIntervenciones,
+): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (c.vista !== "registro") p.vista = c.vista;
+  if (c.modo !== "dia") p.modo = c.modo;
+  if (c.fecha) p.fecha = c.fecha;
+  if (c.mes) p.mes = c.mes;
+  if (c.motivo) p.motivo = c.motivo;
+  if (c.q) p.q = c.q;
+  if (c.tabla) p.tabla = c.tabla;
+  if (c.pagina !== 1) p.pagina = String(c.pagina);
+  return p;
+}

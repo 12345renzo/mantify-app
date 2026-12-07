@@ -37,7 +37,10 @@ function hace(min: number) {
 // El catálogo no tiene datos por defecto: crea el motivo si aún no existe.
 // Elige la opción que contiene el texto (los nombres de catálogo llevan sufijos).
 async function elegir(select: Locator, texto: string) {
-  const valor = await select.locator("option", { hasText: texto }).first().getAttribute("value");
+  const valor = await select
+    .locator("option", { hasText: texto })
+    .first()
+    .getAttribute("value");
   await select.selectOption(valor ?? "");
 }
 
@@ -70,7 +73,9 @@ async function motivo(page: Page, codigo: string, nombre: string) {
 
 // Registrar ya no abre el detalle: cierra el modal y avisa con el código; el detalle se abre desde la lista.
 async function abrirCreada(page: Page) {
-  const aviso = page.getByText(/^Intervención [A-Z]+-\d+ registrada correctamente\.$/);
+  const aviso = page.getByText(
+    /^Intervención [A-Z]+-\d+ registrada correctamente\.$/,
+  );
   await expect(aviso).toBeVisible({ timeout: 15_000 });
   const codigo = (await aviso.textContent())!.match(/[A-Z]+-\d+/)![0];
   await page.goto(`/intervenciones?modo=todas&q=${codigo}`);
@@ -94,7 +99,9 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   // 1. Técnico registra una intervención MCI con el F-40 (ya no hay «Iniciar parada»).
   await entrar(page, TEC);
   await ir(page, "/intervenciones");
-  await expect(page.getByRole("button", { name: "Iniciar parada" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Iniciar parada" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Intervención" }).click();
   let dlg = page.getByRole("dialog", { name: /Registro de intervención/ });
   const ini = 300 + (ts % 600);
@@ -109,30 +116,50 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   await dlg.getByLabel("Motor E2E").check();
   await dlg.getByLabel("11. Lugar de intervención").fill("Campo E2E");
   // 12 y 13 son listas; «Otros» pide cuál.
-  await dlg.getByLabel("12. Responsable de la parada").selectOption("MANTENIMIENTO");
+  await dlg
+    .getByLabel("12. Responsable de la parada")
+    .selectOption("MANTENIMIENTO");
   await dlg.getByLabel("13. Responsable de la demora").selectOption("OTROS");
   await dlg.getByLabel("Otro responsable de la demora").fill("Logística E2E");
   await dlg.getByLabel("14. Proyecto / frente de trabajo").fill("Frente E2E");
-  await dlg.getByLabel("Tarea 1", { exact: true }).fill("Cambio de manguera hidráulica");
-  await elegir(dlg.getByLabel("V°B° · Supervisor que valida"), "Sara Supervisora E2E");
+  await dlg
+    .getByLabel("Tarea 1", { exact: true })
+    .fill("Cambio de manguera hidráulica");
+  await elegir(
+    dlg.getByLabel("V°B° · Supervisor que valida"),
+    "Sara Supervisora E2E",
+  );
   await dlg.getByRole("button", { name: "Guardar" }).click();
   await confirmarCruce(dlg, "Guardar");
   await abrirCreada(page);
   const titulo = page.getByRole("heading", { level: 1 });
   await expect(titulo).toContainText("Cerrada");
-  const codigo1 = (await titulo.locator(".font-mono").first().textContent())!.trim();
+  const codigo1 = (await titulo
+    .locator(".font-mono")
+    .first()
+    .textContent())!.trim();
 
   // 3. El PDF del día y el Excel del mes la traen.
-  const dia = (await page.getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).first().textContent())!.slice(0, 10);
-  const cookies = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
-  const pdf = await request.get(`/api/intervenciones/diario?fecha=${dia}`, { headers: { cookie: cookies } });
+  const dia = (await page
+    .getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    .first()
+    .textContent())!.slice(0, 10);
+  const cookies = (await page.context().cookies())
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ");
+  const pdf = await request.get(`/api/intervenciones/diario?fecha=${dia}`, {
+    headers: { cookie: cookies },
+  });
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
   // El reporte diario (modelo reporteDIA.pdf) lista equipo | motivo | tipo | horario, sin el N° de reporte.
   const textoPdf = (await pdf.body()).toString("latin1");
   expect(textoPdf).toContain(EQUIPO);
   expect(textoPdf).toContain(`${parada.slice(11)}-${salida.slice(11)}`);
-  const xl = await request.get(`/api/intervenciones/mensual?mes=${dia.slice(0, 7)}`, { headers: { cookie: cookies } });
+  const xl = await request.get(
+    `/api/intervenciones/mensual?mes=${dia.slice(0, 7)}`,
+    { headers: { cookie: cookies } },
+  );
   expect(xl.status()).toBe(200);
   // Hojas: 1 Respuestas de formulario, 2 Resumen, 3 Intervenciones.
   const detalle = await readSheet(await xl.body(), 3);
@@ -143,7 +170,8 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   await entrar(page, PLAN);
   // Hora distinta en cada corrida: equipo + motivo + hora repetidos son un duplicado.
   const base = Date.UTC(2026, 0, 1) + (ts % (300 * 24 * 60)) * 60_000;
-  const importada = (min: number) => new Date(base + min * 60_000).toISOString().slice(0, 16).replace("T", " ");
+  const importada = (min: number) =>
+    new Date(base + min * 60_000).toISOString().slice(0, 16).replace("T", " ");
   const archivo = Buffer.from(
     crearXlsx([
       {
@@ -192,7 +220,9 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
     ["0", "1"],
   ]) {
     await page.getByRole("button", { name: "Importar Excel" }).click();
-    dlg = page.getByRole("dialog", { name: "Importar intervenciones desde Excel" });
+    dlg = page.getByRole("dialog", {
+      name: "Importar intervenciones desde Excel",
+    });
     await dlg.locator('input[type="file"]').setInputFiles({
       name: "intervenciones.xlsx",
       mimeType:
@@ -201,7 +231,10 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
     });
     await dlg.getByRole("button", { name: "Importar" }).click();
     const cifra = (t: string) =>
-      dlg.locator("div.text-center", { has: page.getByText(t, { exact: true }) }).locator("p").first();
+      dlg
+        .locator("div.text-center", { has: page.getByText(t, { exact: true }) })
+        .locator("p")
+        .first();
     await expect(cifra("creadas")).toHaveText(creadas);
     await expect(cifra("ya importadas")).toHaveText(repetidas);
     await expect(cifra("con error")).toHaveText("1");
@@ -212,8 +245,10 @@ test("registrar con F-40 → PDF del día y Excel → importar sin duplicar → 
   }
 
   // 8. El planificador tiene las tres pestañas; el ranking de fallas ya no está aquí (sigue en Reportes).
-  await expect(page.getByRole("link", { name: "Ranking de fallas" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Observados" }).click();
+  await expect(
+    page.getByRole("link", { name: "Ranking de fallas" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Observados" }).click();
   await page.waitForURL(/vista=observados/);
   await expect(page.getByText(/Corrígelos según la observación/)).toBeVisible();
 });

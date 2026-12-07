@@ -17,6 +17,7 @@ import {
   sumarDias,
   type FechaISO,
 } from "@/shared/kernel/fechas";
+import { POR_PAGINA_TABLA, paginasDe } from "@/shared/kernel/pagina";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import { webpAJpeg } from "@/shared/exportar/imagenes-pdf";
 import { crearXlsx } from "@/shared/exportar/xlsx";
@@ -31,13 +32,24 @@ import {
   prepararImportacion,
   type ErrorFila,
 } from "../domain/importacion";
-import { RESPONSABLES_DEMORA, RESPONSABLES_PARADA } from "../domain/responsables";
+import {
+  RESPONSABLES_DEMORA,
+  RESPONSABLES_PARADA,
+} from "../domain/responsables";
 import {
   horasRealesValidas,
   puedeCorregir,
   puedeImportar,
   puedeValidar,
 } from "../domain/acceso";
+import {
+  diaPorDefecto,
+  filtrar,
+  finDeMes,
+  resumen,
+  tiraSemana,
+  vistasDe,
+} from "../domain/listado";
 import { rankingFallas, type FilaRanking } from "../domain/ranking-fallas";
 import {
   MAX_FOTOS_INTERVENCION,
@@ -49,6 +61,7 @@ import { rutaLogo } from "@/shared/kernel/logo-empresa";
 import { pdfDiario } from "./pdf-diario";
 import { hojasMensual } from "./reportes";
 import type {
+  ConsultaIntervenciones,
   CerrarEntrada,
   CerrarOtEntrada,
   EditarEntrada,
@@ -78,13 +91,18 @@ async function contexto<T = undefined>(
   // Sale antes de conocer el acceso: solo lecturas que RLS limita a la empresa del usuario.
   cargar?: () => Promise<T>,
   // La página puede pedirla antes, a la vez que la sesión (RLS solo deja ver la propia).
-  empresaPrecargada?: ReturnType<ReposIntervenciones["trabajos"]["lector"]["empresa"]>,
+  empresaPrecargada?: ReturnType<
+    ReposIntervenciones["trabajos"]["lector"]["empresa"]
+  >,
 ) {
   const r = await leerConPermiso(
     actor,
     accion,
     "intervenciones",
-    Promise.all([empresaPrecargada ?? repos.trabajos.lector.empresa(null), cargar?.()]),
+    Promise.all([
+      empresaPrecargada ?? repos.trabajos.lector.empresa(null),
+      cargar?.(),
+    ]),
   );
   if (!r.ok) return r;
   if (soloPlanificacion && !puedeImportar(r.value.actor.rol)) {
@@ -121,6 +139,116 @@ export async function reporteIntervenciones(
   return ok(await repos.lector.reporte(r.value));
 }
 
+// Una intervención de la lista con lo que el usuario puede hacer con ella (mismas reglas que la base).
+export type FilaLista = Intervencion & { valida: boolean; corrige: boolean };
+
+export type ListaIntervenciones =
+  | {
+      vista: "registro";
+      // Día y mes que se sirvieron (sin valor en la URL = hoy).
+      fecha: FechaISO;
+      mes: string;
+      filas: FilaLista[];
+      total: number;
+      pagina: number;
+      horas: number;
+      abiertas: FilaLista[];
+      tira: { dia: FechaISO; n: number }[];
+      resumen: ReturnType<typeof resumen> & { mes: string };
+    }
+  | { vista: "validar"; filas: FilaLista[]; mias: number }
+  | { vista: "observados"; filas: FilaLista[] };
+
+// La lista de la pantalla (Registro, Por validar u Observados) en un solo viaje: el permiso va a la vez
+// que el último año (RLS: solo lo que el usuario puede ver), y aquí se filtra, se pagina y se resume.
+// shortcut: trae el año entero (≈ 100 filas hoy); si una empresa pasa de unos miles al año, paginar en la base.
+export async function listarIntervenciones(
+  actor: ActorEntrada,
+  c: ConsultaIntervenciones,
+  repos: Pick<ReposIntervenciones, "lector">,
+  hoy: FechaISO = hoyEn("America/Lima"),
+): Promise<Result<ListaIntervenciones>> {
+  const haceUnAnio = sumarDias(hoy, -365);
+  const r = await leerConPermiso(
+    actor,
+    "leer",
+    "intervenciones",
+    repos.lector.reporte({ desde: haceUnAnio, hasta: hoy, abiertas: true }),
+  );
+  if (!r.ok) return r;
+  const { actor: yo, datos: anio } = r.value;
+  const marcar = (p: Intervencion): FilaLista => ({
+    ...p,
+    valida: puedeValidar(yo, p),
+    corrige: puedeCorregir(yo, p),
+  });
+
+  const vista = vistasDe(yo.rol).includes(c.vista) ? c.vista : "registro";
+  if (vista === "validar") {
+    const filas = anio.filter((p) => p.vbEstado === "PENDIENTE").map(marcar);
+    return ok({ vista, filas, mias: filas.filter((p) => p.valida).length });
+  }
+  if (vista === "observados") {
+    return ok({
+      vista,
+      filas: anio.filter((p) => p.vbEstado === "OBSERVADO").map(marcar),
+    });
+  }
+
+  const fecha = c.fecha && c.fecha <= hoy ? c.fecha : diaPorDefecto(anio, hoy);
+  const mes = c.mes && c.mes <= hoy.slice(0, 7) ? c.mes : fecha.slice(0, 7);
+  const [desde, hasta] =
+    c.modo === "dia"
+      ? [fecha, fecha]
+      : c.modo === "mes"
+        ? [`${mes}-01` as FechaISO, finDeMes(mes)]
+        : [haceUnAnio, hoy];
+  // Un mes de hace más de un año se consulta aparte.
+  let base = anio;
+  if (desde < haceUnAnio) {
+    const f = rango({ desde, hasta });
+    if (!f.ok) return f;
+    base = await repos.lector.reporte(f.value);
+  }
+  const filtro = { motivo: c.motivo, q: c.q };
+  const enRango = filtrar(
+    base.filter(
+      (p) =>
+        p.estado === "CERRADA" &&
+        fechaDe(p.inicio) >= desde &&
+        fechaDe(p.inicio) <= hasta,
+    ),
+    filtro,
+  );
+  // Mes y Todas: de la más reciente a la más antigua; el día, en orden de parada.
+  if (c.modo !== "dia") enRango.reverse();
+  const pagina = Math.min(c.pagina, paginasDe(enRango.length));
+  const mesResumen = c.modo === "mes" ? mes : fecha.slice(0, 7);
+  return ok({
+    vista,
+    fecha,
+    mes,
+    filas: enRango
+      .slice((pagina - 1) * POR_PAGINA_TABLA, pagina * POR_PAGINA_TABLA)
+      .map(marcar),
+    total: enRango.length,
+    pagina,
+    horas:
+      Math.round(
+        enRango.reduce((x, p) => x + (p.duracionHoras ?? 0), 0) * 100,
+      ) / 100,
+    abiertas: filtrar(
+      anio.filter((p) => p.estado === "ABIERTA"),
+      filtro,
+    ).map(marcar),
+    tira: tiraSemana(anio, hoy),
+    resumen: {
+      mes: mesResumen,
+      ...resumen(base.filter((p) => fechaDe(p.inicio).startsWith(mesResumen))),
+    },
+  });
+}
+
 export async function rankingIntervenciones(
   actor: Actor | null,
   periodo: { desde: FechaISO; hasta: FechaISO },
@@ -138,7 +266,12 @@ export async function opcionesIntervencion(
   actor: ActorEntrada,
   repos: Pick<ReposIntervenciones, "lector">,
 ): Promise<Result<OpcionesIntervencion>> {
-  const r = await leerConPermiso(actor, "crear", "intervenciones", repos.lector.opciones());
+  const r = await leerConPermiso(
+    actor,
+    "crear",
+    "intervenciones",
+    repos.lector.opciones(),
+  );
   return r.ok ? ok(r.value.datos) : r;
 }
 
@@ -160,7 +293,9 @@ export async function verIntervencion(
   ahora: Date = new Date(),
   // La página puede pedirla antes, a la vez que la sesión (RLS ya filtra por usuario).
   precargada?: Promise<IntervencionDetalle | null>,
-  empresaPrecargada?: ReturnType<ReposIntervenciones["trabajos"]["lector"]["empresa"]>,
+  empresaPrecargada?: ReturnType<
+    ReposIntervenciones["trabajos"]["lector"]["empresa"]
+  >,
 ): Promise<Result<VistaIntervencion | null>> {
   const c = await contexto(
     actor,

@@ -26,6 +26,7 @@ import {
   exportarMensual,
   importarIntervenciones,
   iniciarIntervencion,
+  listarIntervenciones,
   rankingIntervenciones,
   registrarIntervencion,
   reporteIntervenciones,
@@ -61,6 +62,10 @@ import {
   generaEngrase,
 } from "@/modules/intervenciones/domain/reglas-motivo";
 import { revisarIntervencion } from "@/modules/intervenciones/domain/revision-intervencion";
+import {
+  consultaIntervencionesAParams,
+  leerConsultaIntervenciones,
+} from "@/modules/intervenciones/application/esquemas";
 import { textoPdf } from "@/shared/exportar/pdf";
 import { crearXlsx, neutralizar } from "@/shared/exportar/xlsx";
 import type { Actor } from "@/shared/kernel/actor";
@@ -1608,5 +1613,145 @@ describe("plantilla de importación de intervenciones", () => {
         },
       ],
     });
+  });
+});
+
+describe("lista de intervenciones (GET y página)", () => {
+  const HOY = "2026-11-19";
+  const anio = [
+    intervencion({
+      id: "a",
+      codigo: "ST-1",
+      inicio: "2026-11-19T08:00",
+      motivoCodigo: "PM1",
+      duracionHoras: 2,
+    }),
+    intervencion({
+      id: "b",
+      codigo: "ST-2",
+      inicio: "2026-11-19T09:00",
+      duracionHoras: 1.5,
+    }),
+    intervencion({
+      id: "c",
+      codigo: "ST-3",
+      inicio: "2026-11-02T09:00",
+      vbEstado: "PENDIENTE",
+      supervisorId: "u-SUPERVISOR",
+    }),
+    intervencion({
+      id: "d",
+      codigo: "ST-4",
+      inicio: "2026-11-03T09:00",
+      vbEstado: "OBSERVADO",
+      creadoPor: "u-TECNICO",
+    }),
+    intervencion({
+      id: "e",
+      codigo: "ST-5",
+      inicio: "2026-11-19T11:00",
+      estado: "ABIERTA",
+      fin: null,
+      duracionHoras: null,
+    }),
+    // Como las devuelve la base: ordenadas por inicio.
+  ].sort((x, y) => x.inicio.localeCompare(y.inicio));
+  const pedidos: unknown[] = [];
+  const lector = {
+    reporte: async (f: unknown) => (pedidos.push(f), anio),
+  } as unknown as ReposIntervenciones["lector"];
+  const consulta = (p: Record<string, string> = {}) =>
+    leerConsultaIntervenciones(p);
+
+  it("consulta: lo raro cae en su valor por defecto y la URL solo lleva lo que cambia", () => {
+    const c = consulta({
+      vista: "x",
+      modo: "año",
+      fecha: "2026-13-40",
+      motivo: "DROP",
+      q: "a;--b",
+      pagina: "-3",
+      tabla: "2",
+    });
+    expect(c).toEqual({ vista: "registro", modo: "dia", q: "a--b", pagina: 1 });
+    expect(consultaIntervencionesAParams(c)).toEqual({ q: "a--b" });
+    expect(
+      consultaIntervencionesAParams(
+        consulta({ modo: "mes", mes: "2026-10", tabla: "1" }),
+      ),
+    ).toEqual({
+      modo: "mes",
+      mes: "2026-10",
+      tabla: "1",
+    });
+  });
+
+  it("registro del día: cerradas del día, abiertas aparte, tira y resumen del mes; un solo viaje", async () => {
+    pedidos.length = 0;
+    const r = await listarIntervenciones(
+      actor("PLANIFICADOR"),
+      consulta(),
+      { lector },
+      HOY,
+    );
+    if (!r.ok || r.value.vista !== "registro")
+      throw new Error("esperaba registro");
+    expect(pedidos).toHaveLength(1);
+    expect(r.value.fecha).toBe(HOY);
+    expect(r.value.filas.map((p) => p.codigo)).toEqual(["ST-1", "ST-2"]);
+    expect(r.value.horas).toBe(3.5);
+    expect(r.value.abiertas.map((p) => p.codigo)).toEqual(["ST-5"]);
+    expect(r.value.tira.at(-1)).toEqual({ dia: HOY, n: 3 });
+    expect(r.value.resumen).toMatchObject({ mes: "2026-11", cantidad: 4 });
+  });
+
+  it("mes: más reciente primero, filtrado por motivo y paginado", async () => {
+    const r = await listarIntervenciones(
+      actor("PLANIFICADOR"),
+      consulta({ modo: "mes", motivo: "MCI", pagina: "9" }),
+      { lector },
+      HOY,
+    );
+    if (!r.ok || r.value.vista !== "registro")
+      throw new Error("esperaba registro");
+    expect(r.value.filas.map((p) => p.codigo)).toEqual([
+      "ST-2",
+      "ST-4",
+      "ST-3",
+    ]);
+    expect(r.value.pagina).toBe(1);
+  });
+
+  it("Por validar marca lo que el usuario puede validar; el supervisor no tiene Observados", async () => {
+    const v = await listarIntervenciones(
+      actor("SUPERVISOR"),
+      consulta({ vista: "validar" }),
+      { lector },
+      HOY,
+    );
+    expect(v.ok && v.value).toMatchObject({ vista: "validar", mias: 1 });
+    const o = await listarIntervenciones(
+      actor("SUPERVISOR"),
+      consulta({ vista: "observados" }),
+      { lector },
+      HOY,
+    );
+    expect(o.ok && o.value.vista).toBe("registro");
+    const t = await listarIntervenciones(
+      actor("TECNICO"),
+      consulta({ vista: "observados" }),
+      { lector },
+      HOY,
+    );
+    expect(
+      t.ok &&
+        t.value.vista === "observados" &&
+        t.value.filas.map((p) => [p.codigo, p.corrige]),
+    ).toEqual([["ST-4", true]]);
+  });
+
+  it("sin permiso no devuelve datos aunque la lectura ya salió", async () => {
+    const r = await listarIntervenciones(null, consulta(), { lector }, HOY);
+    expect(!r.ok && r.error.code).toBe("UNAUTHENTICATED");
   });
 });
