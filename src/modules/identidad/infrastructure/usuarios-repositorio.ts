@@ -94,5 +94,19 @@ export function crearCuentasRepositorio(
       if (error) return err(aDomainError(error));
       return ok(undefined);
     },
+
+    async prepararRestablecer(id) {
+      const { error } = await db.rpc("restablecer_clave", { p_usuario_id: id });
+      if (error) return err(aDomainError(error));
+      return ok(undefined);
+    },
+
+    async guardarCodigos(c) {
+      const { error } = await db.rpc("guardar_codigos_operaciones", {
+        p_registro_intervencion: c.registroIntervencion,
+      });
+      if (error) return err(aDomainError(error));
+      return ok(undefined);
+    },
   };
 }

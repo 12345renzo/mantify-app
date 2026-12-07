@@ -5,6 +5,7 @@ import { pdfF40 } from "@/modules/intervenciones/application/pdf-f40";
 import { armarVistaPrevia } from "@/modules/intervenciones/application/vista-previa";
 import { describe, expect, it } from "vitest";
 import { puede } from "@/modules/identidad/domain/permisos";
+import { CODIGO_SIN_CONFIGURAR } from "@/modules/identidad/domain/codigos-operaciones";
 import {
   diaPorDefecto,
   filtrar,
@@ -534,6 +535,8 @@ function repos(
   opciones: {
     otras?: Intervencion[];
     detalle?: IntervencionDetalle | null;
+    // Código del F-40 de la empresa (por defecto ya cargado).
+    codigo?: string;
   } = {},
 ) {
   const llamadas: string[] = [];
@@ -551,6 +554,7 @@ function repos(
       obtener: async () => opciones.detalle ?? null,
       opciones: async () => ({
         empresa: "Minera Sur",
+        codigoRegistroIntervencion: "SGIF-FOR-MTTO-40",
         equipos: [
           {
             id: "eq",
@@ -582,7 +586,10 @@ function repos(
         id === "m-mci"
           ? { id, codigo: "MCI", nombre: "Correctivo", esPlanificado: false }
           : null,
-      nombreEmpresa: async () => "Minera Sur",
+      empresaPdf: async () => ({
+        nombre: "Minera Sur",
+        codigo: opciones.codigo ?? "SGIF-FOR-MTTO-40",
+      }),
       catalogosPdf: async () => ({ motivos: [], sistemas: [] }),
       urls: async () => ({}),
       miFirma: async () => null,
@@ -624,6 +631,7 @@ function repos(
         empresa: async () => ({
           planificadorPuedeValidar: false,
           zonaHoraria: "America/Lima",
+          codigoRegistroIntervencion: opciones.codigo ?? "SGIF-FOR-MTTO-40",
         }),
         miFirma: async () => null,
       },
@@ -759,6 +767,25 @@ describe("casos de uso", () => {
     );
     expect(s.ok).toBe(true);
     expect(llamadas).toEqual(["subir:intervenciones", "iniciar:1:true"]);
+  });
+
+  it("sin código de registro de intervenciones no se crea nada ni se suben fotos", async () => {
+    const { r, llamadas } = repos({ codigo: CODIGO_SIN_CONFIGURAR });
+    const i = await iniciarIntervencion(
+      actor("TECNICO"),
+      inicio({ confirmarCruce: true }),
+      [jpg(640, 480)],
+      r,
+      AHORA,
+    );
+    expect(i.ok || i.error.code).toBe("SIN_CODIGO");
+    const m = await importarIntervenciones(
+      actor("PLANIFICADOR"),
+      new Uint8Array([0x50, 0x4b, 3, 4]),
+      r,
+    );
+    expect(m.ok || m.error.code).toBe("SIN_CODIGO");
+    expect(llamadas).toEqual([]);
   });
 
   it("iniciar: duplicado bloquea aunque se confirme; el gerente no registra", async () => {
@@ -1072,7 +1099,7 @@ describe("F-40: registrar, editar y V°B°", () => {
     expect(r2.ok).toBe(true);
     const pdf = r2.ok
       ? new TextDecoder("latin1").decode(
-          pdfF40(r2.value, { empresa: "Minera Sur", logo: null }, new Map()),
+          pdfF40(r2.value, { empresa: "Minera Sur", codigo: "SGIF-FOR-MTTO-40", logo: null }, new Map()),
         )
       : "";
     expect(pdf.startsWith("%PDF")).toBe(true);
@@ -1084,7 +1111,7 @@ describe("F-40: registrar, editar y V°B°", () => {
       ? new TextDecoder("latin1").decode(
           pdfF40(
             r2.value,
-            { empresa: "Minera Sur", logo: null, vistaPrevia: true },
+            { empresa: "Minera Sur", codigo: "SGIF-FOR-MTTO-40", logo: null, vistaPrevia: true },
             new Map(),
           ),
         )
@@ -1180,7 +1207,7 @@ describe("F-40: registrar, editar y V°B°", () => {
   });
 });
 
-describe("PDF SGIF-FOR-MTTO-40", () => {
+describe("PDF F-40 con el código de la empresa", () => {
   // JPEG mínimo (solo cabecera SOF0 de 4×2): basta para incrustarlo sin recomprimir.
   const jpeg = new Uint8Array([
     0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x04, 0x03, 0,
@@ -1256,6 +1283,16 @@ describe("PDF SGIF-FOR-MTTO-40", () => {
     // Logo + 2 firmas + 1 foto.
     expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(4);
     expect(pdf).toContain("/Count 2");
+  });
+
+  it("el código del formato sale de la empresa: nombre del archivo, encabezado y pie", async () => {
+    const { r } = repos({ detalle: aprobada, codigo: "MS-F40-V2" });
+    r.lector.archivos = async () => new Map();
+    const x = await exportarF40(actor("GERENTE"), UUID, r);
+    expect(x.ok && x.value.nombre).toBe("ST-000001-MS-F40-V2.pdf");
+    const pdf = x.ok ? Buffer.from(x.value.bytes).toString("latin1") : "";
+    expect(pdf).toContain(textoPdf("MS-F40-V2"));
+    expect(pdf).not.toContain(textoPdf("SGIF-FOR-MTTO-40"));
   });
 
   it("las fotos WebP (las que sube el navegador) salen en el PDF pasadas a JPEG", async () => {

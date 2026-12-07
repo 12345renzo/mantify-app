@@ -1,4 +1,5 @@
 import "server-only";
+import { CODIGO_SIN_CONFIGURAR } from "@/modules/identidad/domain/codigos-operaciones";
 import { DomainError } from "@/shared/kernel/errors";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import { aDomainError } from "@/shared/supabase/errores";
@@ -291,13 +292,15 @@ export function crearLectorTrabajos(db: SupabaseServidor): LectorTrabajos {
     async empresa(empresaId) {
       const q = db
         .from("empresas")
-        .select("planificador_puede_validar, zona_horaria");
+        .select("planificador_puede_validar, zona_horaria, codigo_registro_intervencion");
       const e = await (empresaId ? q.eq("id", empresaId) : q)
         .maybeSingle()
         .then(una);
       return {
         planificadorPuedeValidar: e?.planificador_puede_validar ?? false,
         zonaHoraria: e?.zona_horaria ?? "America/Lima",
+        codigoRegistroIntervencion:
+          e?.codigo_registro_intervencion ?? CODIGO_SIN_CONFIGURAR,
       };
     },
 

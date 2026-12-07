@@ -81,6 +81,6 @@ Reemplazan a lo de arriba donde no coincidan.
 * **No hay baja de cuentas.** Las cuentas solo pierden acceso por: no tener persona, o empresa inactiva o vencida (pasa sola al vencer la membresía y vuelve sola al pagar).
 * **Alta de cuentas.** El superadmin crea al planificador desde el detalle de la empresa; el planificador crea supervisores, técnicos y gerentes. La contraseña la genera Mantify y se muestra una sola vez a quien crea la cuenta, que la entrega.
 * **Contraseña asignada.** No es temporal ni bloquea: se muestra un aviso para cambiarla hasta que se cambie. La nueva debe tener 12 caracteres o más.
-* **Cupo por plan.** Estándar 10 cuentas, Pro 25. Las cuentas libres también cuentan. Se revisa en la app y en la base (trigger con bloqueo de fila).
+* **Cupo por plan.** Estándar 18 cuentas, Pro 50 (cambiado el 2026-12-07; antes 10 y 25). Las cuentas libres también cuentan. Se revisa en la app y en la base (trigger con bloqueo de fila).
 * **Sin tabla de roles.** Los 5 roles son fijos; los permisos viven en `domain/permisos.ts` y en RLS.
 * **Pendiente para cortes siguientes:** "el técnico no lee informes sin validar" y "el gerente ve la flota" se prueban en la base cuando existan esas tablas (cortes 4 y 5). La matriz de permisos ya lo fija y está probada.

@@ -1,4 +1,4 @@
-// PDF del formato SGIF-FOR-MTTO-40 con el diseño del modelo (cortes/pdf/intervencion.pdf): encabezado con el
+// PDF del formato F-40 (código de la empresa, p. ej. SGIF-FOR-MTTO-40) con el diseño del modelo (cortes/pdf/intervencion.pdf): encabezado con el
 // logo y el nombre de la empresa, bloques con cabecera azul oscuro, casillas con X, 12 tareas, 10 materiales,
 // firmas y, en páginas aparte, los anexos de dos fotos por fila. Cada página lleva su pie con el número.
 import {
@@ -15,10 +15,10 @@ import {
 } from "../domain/responsables";
 import type { IntervencionDetalle } from "./repositorios";
 
-export const FORMATO_F40 = "SGIF-FOR-MTTO-40";
-
 export type CabeceraF40 = {
   empresa: string;
+  // Código del formato que carga la empresa (Códigos de operaciones), p. ej. SGIF-FOR-MTTO-40.
+  codigo: string;
   logo: Uint8Array | null;
   // Vista previa (aún sin guardar): sin firmas; en su lugar, el aviso de cuándo se firma.
   vistaPrevia?: boolean;
@@ -205,7 +205,7 @@ export function pdfF40(
     const x = M + ANCHO - wDer;
     for (const [k, [t, tam, neg]] of (
       [
-        [FORMATO_F40, 7.5, true],
+        [cabecera.codigo, 7.5, true],
         [`VIGENTE DESDE: ${VIGENTE}`, 6, false],
         ["Versión: 00", 6, false],
       ] as const
@@ -463,7 +463,7 @@ export function pdfF40(
   const total = d.totalPaginas;
   const estadoVb = i.vbEstado ? VB[i.vbEstado] : "Sin V°B°";
   for (let n = 0; n < total; n++) {
-    const t = `${FORMATO_F40}  |  ${i.codigo}  |  ${i.equipo}  |  ${estadoVb}  |  Página ${n + 1} de ${total}`;
+    const t = `${cabecera.codigo}  |  ${i.codigo}  |  ${i.equipo}  |  ${estadoVb}  |  Página ${n + 1} de ${total}`;
     d.texto(n, (A4.ancho - anchoTexto(t, 7)) / 2, M - 8, t, 7, false, GRIS);
   }
   return d.bytes();

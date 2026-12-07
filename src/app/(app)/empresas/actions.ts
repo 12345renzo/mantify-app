@@ -172,6 +172,9 @@ export async function renovarEmpresaAction(
         CONFLICT:
           "El plan todavía no está por vencer o ya hay una membresía para ese periodo. Recarga la página.",
         LIMIT: "La empresa tiene más cuentas de las que permite ese plan.",
+        ...(r.error.message === "demo_solo_alta" && {
+          VALIDATION: "La Demo solo se elige al crear la empresa. Elige Estándar o Pro.",
+        }),
       }),
     };
   }

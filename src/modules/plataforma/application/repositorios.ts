@@ -18,6 +18,8 @@ export type EmpresaParaMembresia = {
   zonaHoraria: string;
   // Fin de la membresía VIGENTE más lejana, o nulo si nunca pagó.
   finVigente: FechaISO | null;
+  // Código del plan actual (DEMO: el pago empieza el mismo día).
+  planCodigo: string;
 };
 
 export type MotivoBaja = "VENCIMIENTO" | "MANUAL";
@@ -28,7 +30,8 @@ export interface EmpresasRepositorio {
   crear(datos: NuevaEmpresa): Promise<Result<{ id: string }>>;
   // El slug no cambia: ya puede estar en uso.
   actualizar(id: string, datos: DatosEmpresa): Promise<Result<void>>;
-  // Una transacción en la base: plan nuevo, precio vigente del plan, empresa activa y membresía + pago de 30 días.
+  // Una transacción en la base: plan nuevo, precio vigente del plan, empresa activa y membresía + pago.
+  // Desde la Demo, además la cierra antes del inicio del pago.
   renovar(datos: {
     empresaId: string;
     planId: string;
@@ -42,6 +45,7 @@ export interface EmpresasRepositorio {
 }
 
 export interface PlanesRepositorio {
-  existeActivo(id: string): Promise<boolean>;
+  // null si no existe o está inactivo.
+  obtenerActivo(id: string): Promise<{ codigo: string; dias: number } | null>;
   cambiarPrecio(id: string, precioMensual: number): Promise<Result<void>>;
 }

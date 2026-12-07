@@ -4,7 +4,10 @@ import {
   verResumenPersonal,
 } from "@/modules/identidad/application/consultas";
 import { leerConsultaCuentas } from "@/modules/identidad/application/esquemas";
-import { ROLES_EMPRESA } from "@/modules/identidad/domain/permisos";
+import {
+  ROLES_EMPRESA,
+  rolesQuePuedeRestablecer,
+} from "@/modules/identidad/domain/permisos";
 import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { personalCache } from "@/modules/identidad/ui/personal-cache";
 import { valor } from "@/shared/kernel/result";
@@ -41,6 +44,7 @@ export async function CuentasEmpresa({ empresaId }: { empresaId: string }) {
             gestiona: true,
             rolesGestionables: ROLES_EMPRESA,
             cambiaRol: false,
+            rolesRestablecibles: rolesQuePuedeRestablecer(actor.rol),
           }}
         />
         <CrearCuentaEmpresa empresaId={empresaId} />

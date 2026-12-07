@@ -9,15 +9,15 @@ export function crearPlanesRepositorio(
   db: SupabaseServidor,
 ): PlanesRepositorio {
   return {
-    async existeActivo(id) {
+    async obtenerActivo(id) {
       const { data, error } = await db
         .from("planes")
-        .select("id")
+        .select("codigo, dias")
         .eq("id", id)
         .eq("activo", true)
         .maybeSingle();
       if (error) throw aDomainError(error);
-      return data !== null;
+      return data;
     },
 
     async cambiarPrecio(id, precioMensual) {

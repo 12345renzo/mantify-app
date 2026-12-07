@@ -10,7 +10,11 @@ import {
   leerConsultaCuentas,
   leerConsultaPersonas,
 } from "@/modules/identidad/application/esquemas";
-import { puede, rolesQuePuedeGestionar } from "@/modules/identidad/domain/permisos";
+import {
+  puede,
+  rolesQuePuedeGestionar,
+  rolesQuePuedeRestablecer,
+} from "@/modules/identidad/domain/permisos";
 import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { personalCache } from "@/modules/identidad/ui/personal-cache";
 import { valor } from "@/shared/kernel/result";
@@ -69,6 +73,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<ParamsUrl> })
     gestiona: puede(actor.rol, "crear", "cuentas"),
     rolesGestionables: rolesQuePuedeGestionar(actor.rol),
     cambiaRol: true,
+    rolesRestablecibles: rolesQuePuedeRestablecer(actor.rol),
   };
 
   return (

@@ -3,6 +3,7 @@ import {
   puede,
   puedeValidar,
   rolesQuePuedeGestionar,
+  rolesQuePuedeRestablecer,
   type Accion,
   type Recurso,
   type Rol,
@@ -155,6 +156,21 @@ describe("roles que puede gestionar", () => {
   );
 });
 
+describe("roles a los que puede restablecer la clave", () => {
+  it("superadmin solo a planificadores; planificador a todo su equipo", () => {
+    expect(rolesQuePuedeRestablecer("SUPERADMIN")).toEqual(["PLANIFICADOR"]);
+    expect(rolesQuePuedeRestablecer("PLANIFICADOR")).toEqual([
+      "PLANIFICADOR",
+      "SUPERVISOR",
+      "TECNICO",
+      "GERENTE",
+    ]);
+  });
+  it.each(["SUPERVISOR", "TECNICO", "GERENTE", null])("%s a nadie", (rol) => {
+    expect(rolesQuePuedeRestablecer(rol)).toEqual([]);
+  });
+});
+
 describe("puedeValidar", () => {
   it("supervisor siempre", () => {
     expect(
@@ -175,9 +191,9 @@ describe("puedeValidar", () => {
 });
 
 describe("cupo", () => {
-  it("Estándar: 10 cuentas como máximo", () => {
-    expect(hayCupo({ usados: 9, maximo: 10 })).toBe(true);
-    expect(hayCupo({ usados: 10, maximo: 10 })).toBe(false);
+  it("Estándar: 18 cuentas como máximo", () => {
+    expect(hayCupo({ usados: 17, maximo: 18 })).toBe(true);
+    expect(hayCupo({ usados: 18, maximo: 18 })).toBe(false);
   });
   it("sin máximo: siempre hay cupo", () => {
     expect(hayCupo({ usados: 500, maximo: null })).toBe(true);

@@ -95,6 +95,8 @@ export interface LectorTrabajos {
   empresa(empresaId: string | null): Promise<{
     planificadorPuedeValidar: boolean;
     zonaHoraria: string;
+    // Código del F-40 (CODIGO_SIN_CONFIGURAR si la empresa aún no lo cargó).
+    codigoRegistroIntervencion: string;
   }>;
   // URL firmada de la firma precargada del usuario, o null si aún no tiene.
   miFirma(): Promise<string | null>;

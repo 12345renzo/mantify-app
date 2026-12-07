@@ -22,6 +22,7 @@ type FilaPlan = {
   max_accesos: number | null;
   precio_mensual: number;
   moneda: string;
+  dias: number;
 };
 
 const aPlan = (p: FilaPlan): Plan => ({
@@ -31,6 +32,7 @@ const aPlan = (p: FilaPlan): Plan => ({
   maxAccesos: p.max_accesos,
   precioMensual: Number(p.precio_mensual),
   moneda: p.moneda,
+  dias: p.dias,
 });
 
 const aEstado = (v: string | null): EstadoMembresia =>
@@ -77,7 +79,7 @@ const aEmpresa = (f: FilaEmpresa): EmpresaResumen[] =>
       ]
     : [];
 
-const COLUMNAS_PLAN = "id, codigo, nombre, max_accesos, precio_mensual, moneda";
+const COLUMNAS_PLAN = "id, codigo, nombre, max_accesos, precio_mensual, moneda, dias";
 
 // Planes activos. Sirve igual con sesión de superadmin o con el cliente público.
 export async function leerPlanesActivos(

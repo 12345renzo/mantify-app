@@ -17,6 +17,7 @@ const CODIGOS: Record<string, DomainErrorCode> = {
   MT004: "CONFLICT", // el trabajo cambió de estado (otra persona actuó antes)
   MT005: "VALIDATION", // la parada se cruza con otra del mismo equipo (se confirma y se reintenta)
   MT006: "SIN_PLANIFICADOR", // quitaría al último planificador activo (trigger usuarios_ultimo_planificador)
+  MT007: "SIN_CODIGO", // la empresa no tiene el código de la operación (trigger intervenciones_exigir_codigo)
   PGRST116: "NOT_FOUND",
 };
 

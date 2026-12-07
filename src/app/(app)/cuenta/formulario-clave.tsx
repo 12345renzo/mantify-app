@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { boton, campo, etiqueta } from "@/shared/ui/estilos";
-import { IconoCandado, IconoCheck } from "@/shared/ui/iconos";
+import { IconoCheck } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
 import { cambiarClaveAction, type EstadoClave } from "./actions";
 
@@ -17,7 +17,7 @@ const CAMPOS = [
   { id: "repetir", label: "Repite la nueva contraseña", auto: "new-password" },
 ] as const;
 
-// Modal controlado desde fuera (menú de perfil) o con su propio botón (aviso).
+// Modal controlado desde fuera (menú de perfil o aviso de pendientes).
 export function ModalClave({
   abierto,
   onCerrar,
@@ -40,35 +40,6 @@ export function ModalClave({
     >
       {abierto && <FormularioClave onListo={cerrar} />}
     </Modal>
-  );
-}
-
-// Aviso de "cambia tu contraseña". Sigue montado mientras el modal esté abierto: al cambiarla,
-// Supabase renueva las cookies, Next vuelve a pintar la página con mostrar=false, y sin esto
-// el modal se iría antes de mostrar el éxito.
-export function AvisoClave({ mostrar }: { mostrar: boolean }) {
-  const [abierto, setAbierto] = useState(false);
-  if (!mostrar && !abierto) return null;
-  return (
-    <>
-      {mostrar && (
-        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-warn/30 border-l-[3px] border-l-warn bg-warn-soft px-4 py-3 text-sm">
-          <IconoCandado width={18} height={18} className="shrink-0 text-warn" />
-          <p className="min-w-0 flex-1 text-fg">
-            Por seguridad, cambia la contraseña que te asignaron por una que
-            solo tú conozcas.
-          </p>
-          <button
-            type="button"
-            onClick={() => setAbierto(true)}
-            className="rounded-md border border-warn/25 bg-surface/60 px-3 py-1.5 text-xs font-semibold text-warn transition-colors hover:bg-surface"
-          >
-            Cambiar ahora
-          </button>
-        </div>
-      )}
-      <ModalClave abierto={abierto} onCerrar={() => setAbierto(false)} />
-    </>
   );
 }
 

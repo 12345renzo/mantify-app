@@ -9,6 +9,10 @@ import { editarPersona } from "@/modules/identidad/application/editar-persona";
 import type { PersonaEntrada } from "@/modules/identidad/application/esquemas";
 import { reactivarPersona } from "@/modules/identidad/application/reactivar-persona";
 import { reemplazarPersona } from "@/modules/identidad/application/reemplazar-persona";
+import { restablecerClave } from "@/modules/identidad/application/restablecer-clave";
+import { guardarCodigos } from "@/modules/identidad/application/guardar-codigos";
+import { verMisPendientes } from "@/modules/identidad/application/consultas";
+import { codigosSchema } from "@/modules/identidad/application/esquemas";
 import type {
   CuentaInfo,
   CuentasRepositorio,
@@ -201,6 +205,11 @@ function fakes(
     ),
     desactivar: async (id) => (log.push(`desactivar:${id}`), ok(undefined)),
     marcarClaveCambiada: async () => (log.push("clave-marcada"), ok(undefined)),
+    prepararRestablecer: async (id) => (log.push(`preparar:${id}`), ok(undefined)),
+    guardarCodigos: async (c) => (
+      log.push(`codigos:${c.registroIntervencion}`),
+      ok(undefined)
+    ),
   };
   const auth: ServicioAuth = {
     crearCuenta: async (correo) => (
@@ -214,6 +223,10 @@ function fakes(
     ),
     verificarClave: async () => true,
     cambiarMiClave: async () => (log.push("clave-cambiada"), ok(undefined)),
+    restablecerClave: async (id) => (
+      log.push(`auth-restablecer:${id}`),
+      ok({ clave: "Clave-Restablecida-14" })
+    ),
   };
   return { personas: repoPersonas, cuentas: repoCuentas, auth, log };
 }
@@ -585,5 +598,96 @@ describe("ver mi ficha (perfil y empresa, solo lectura)", () => {
     const sin = await verMiFicha(null, lector);
     expect(sin.ok || sin.error.code).toBe("UNAUTHENTICATED");
     expect(pedidos).toHaveLength(3);
+  });
+});
+
+describe("restablecerClave", () => {
+  it("planificador restablece a su equipo (también a otro planificador): base primero, luego Auth", async () => {
+    for (const cuentaId of ["c-ocupada", "c-plan2"]) {
+      const f = fakes();
+      const r = await restablecerClave(planificador, { cuentaId }, f);
+      expect(r.ok && r.value).toEqual({
+        correo: cuentaId === "c-ocupada" ? "t@a.pe" : "plan2@a.pe",
+        clave: "Clave-Restablecida-14",
+      });
+      expect(f.log).toEqual([`preparar:${cuentaId}`, `auth-restablecer:${cuentaId}`]);
+    }
+  });
+  it("superadmin restablece a un planificador de cualquier empresa", async () => {
+    const f = fakes();
+    expect((await restablecerClave(superadmin, { cuentaId: "c-plan2" }, f)).ok).toBe(true);
+  });
+  it.each([
+    ["la propia", planificador, "u-PLANIFICADOR", "FORBIDDEN"],
+    ["superadmin a un técnico", superadmin, "c-ocupada", "FORBIDDEN"],
+    ["de otra empresa", planificador, "c-de-b", "NOT_FOUND"],
+    ["cuenta inactiva", planificador, "c-inactiva", "CONFLICT"],
+    ["cuenta sin persona", planificador, "c-libre", "CONFLICT"],
+    ["siendo gerente", actor("GERENTE"), "c-ocupada", "FORBIDDEN"],
+    ["siendo supervisor", actor("SUPERVISOR"), "c-ocupada", "FORBIDDEN"],
+    ["sin sesión", null, "c-ocupada", "UNAUTHENTICATED"],
+  ])("rechaza %s sin tocar la clave", async (_n, quien, cuentaId, code) => {
+    const f = fakes();
+    const r = await restablecerClave(quien, { cuentaId }, f);
+    expect(!r.ok && r.error.code).toBe(code);
+    expect(f.log).toEqual([]);
+  });
+  it("si la base la rechaza, Auth no cambia la clave", async () => {
+    const f = fakes();
+    f.cuentas.prepararRestablecer = async () => err(new DomainError("FORBIDDEN", "rls"));
+    const r = await restablecerClave(planificador, { cuentaId: "c-ocupada" }, f);
+    expect(!r.ok && r.error.code).toBe("FORBIDDEN");
+    expect(f.log).toEqual([]);
+  });
+});
+
+describe("códigos de operaciones", () => {
+  it("solo el planificador los guarda", async () => {
+    const f = fakes();
+    const c = { registroIntervencion: "SGIF-FOR-MTTO-40" };
+    expect((await guardarCodigos(planificador, c, f)).ok).toBe(true);
+    for (const quien of [actor("SUPERVISOR"), actor("TECNICO"), actor("GERENTE"), superadmin]) {
+      const r = await guardarCodigos(quien, c, f);
+      expect(!r.ok && r.error.code).toBe("FORBIDDEN");
+    }
+    expect(f.log).toEqual(["codigos:SGIF-FOR-MTTO-40"]);
+  });
+  it("valida el código igual que la base", () => {
+    const ok = (v: string) => codigosSchema.safeParse({ registroIntervencion: v });
+    expect(ok("  SGIF-FOR-MTTO-40 ").data).toEqual({ registroIntervencion: "SGIF-FOR-MTTO-40" });
+    expect(ok("F 40.v2_a").success).toBe(true);
+    for (const malo of ["", "   ", "EMPRESA SIN CODIGO", "empresa sin codigo", "-F40", "CÓDIGO", 'a"b', "x".repeat(41)]) {
+      expect(ok(malo).success).toBe(false);
+    }
+  });
+});
+
+describe("verMisPendientes", () => {
+  const lector = (sinFirma: boolean, sinCodigos: boolean, diasDemo: number | null = null) =>
+    Promise.resolve({ misPendientes: async () => ({ sinFirma, sinCodigos, diasDemo }) });
+  const lista = async (...a: Parameters<typeof verMisPendientes>) =>
+    (await verMisPendientes(...a)).pendientes;
+  it("planificador: clave, firma y códigos; cada uno sale solo mientras falte", async () => {
+    const nuevo = actor("PLANIFICADOR", { debeCambiarClave: true });
+    expect(await lista(nuevo, lector(true, true))).toEqual(["clave", "firma", "codigos"]);
+    expect(await lista(planificador, lector(true, false))).toEqual(["firma"]);
+    expect(await lista(planificador, lector(false, false))).toEqual([]);
+  });
+  it("los demás roles no ven el de códigos; el gerente, que no firma, solo el de clave", async () => {
+    for (const rol of ["SUPERVISOR", "TECNICO"]) {
+      expect(await lista(actor(rol, { debeCambiarClave: true }), lector(true, true))).toEqual(["clave", "firma"]);
+    }
+    expect(await lista(actor("GERENTE", { debeCambiarClave: true }), lector(true, true))).toEqual(["clave"]);
+    expect(await lista(superadmin, lector(true, true))).toEqual([]);
+  });
+  it("sin acceso habilitado no hay avisos", async () => {
+    expect(await verMisPendientes(actor("TECNICO", { habilitado: false }), lector(true, true, 3))).toEqual({ pendientes: [], diasDemo: null });
+    expect(await lista(null, lector(true, true))).toEqual([]);
+  });
+  it("la cuenta regresiva de la Demo solo la ve el planificador", async () => {
+    expect((await verMisPendientes(planificador, lector(false, false, 6))).diasDemo).toBe(6);
+    expect((await verMisPendientes(planificador, lector(false, false, 0))).diasDemo).toBe(0);
+    expect((await verMisPendientes(actor("TECNICO"), lector(false, false, 6))).diasDemo).toBeNull();
+    expect((await verMisPendientes(planificador, lector(false, false))).diasDemo).toBeNull();
   });
 });

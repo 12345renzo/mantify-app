@@ -1,6 +1,7 @@
 import type { Result } from "@/shared/kernel/result";
 import type { Cupo } from "../domain/reglas-persona-cuenta";
 import type { RolEmpresa } from "../domain/permisos";
+import type { CodigosOperaciones } from "../domain/codigos-operaciones";
 
 export type DatosPersona = {
   nombres: string;
@@ -71,6 +72,10 @@ export interface CuentasRepositorio {
   // Deja la cuenta INACTIVA, suelta a su persona y vence sus sesiones (una transacción en la base).
   desactivar(id: string): Promise<Result<void>>;
   marcarClaveCambiada(): Promise<Result<void>>;
+  // Revisa el permiso en la base, deja el aviso de cambiar clave, vence sus sesiones y lo audita.
+  prepararRestablecer(id: string): Promise<Result<void>>;
+  // Códigos de la empresa del usuario (solo el planificador; lo revisa la base).
+  guardarCodigos(codigos: CodigosOperaciones): Promise<Result<void>>;
 }
 
 // Supabase Auth. La contraseña vive solo ahí, cifrada; nunca en nuestras tablas.
@@ -84,4 +89,6 @@ export interface ServicioAuth {
   // Reautenticación antes de una acción sensible (respaldo del superadmin).
   verificarClave(correo: string, clave: string): Promise<boolean>;
   cambiarMiClave(nueva: string): Promise<Result<void>>;
+  // Pone una clave generada a otra cuenta y la devuelve (se muestra una sola vez).
+  restablecerClave(id: string): Promise<Result<{ clave: string }>>;
 }

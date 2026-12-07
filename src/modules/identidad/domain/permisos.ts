@@ -146,6 +146,16 @@ export function rolesQuePuedeGestionar(
   return [];
 }
 
+// A qué cuentas puede restablecer la clave (nunca la propia: para esa está «Cambiar contraseña»).
+// El superadmin, solo a planificadores; el resto del equipo lo atiende su planificador.
+export function rolesQuePuedeRestablecer(
+  rol: string | null,
+): readonly RolEmpresa[] {
+  if (rol === "SUPERADMIN") return ["PLANIFICADOR"];
+  if (rol === "PLANIFICADOR") return ROLES_EMPRESA;
+  return [];
+}
+
 // El supervisor valida siempre; el planificador solo si su empresa lo autoriza.
 export function puedeValidar(
   rol: string | null,

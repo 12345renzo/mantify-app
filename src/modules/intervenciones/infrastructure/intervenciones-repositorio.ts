@@ -1,4 +1,5 @@
 import "server-only";
+import { CODIGO_SIN_CONFIGURAR } from "@/modules/identidad/domain/codigos-operaciones";
 import {
   lista,
   rpc,
@@ -319,13 +320,16 @@ export function crearLectorIntervenciones(
       return new Map(pares.filter((x) => x !== null));
     },
 
-    async nombreEmpresa(empresaId) {
+    async empresaPdf(empresaId) {
       const { data } = await db
         .from("empresas")
-        .select("nombre")
+        .select("nombre, codigo_registro_intervencion")
         .eq("id", empresaId)
         .maybeSingle();
-      return data?.nombre ?? "";
+      return {
+        nombre: data?.nombre ?? "",
+        codigo: data?.codigo_registro_intervencion ?? CODIGO_SIN_CONFIGURAR,
+      };
     },
 
     async catalogosPdf(empresaId) {
@@ -392,16 +396,18 @@ export function crearLectorIntervenciones(
           .then(lista),
         db
           .from("empresas")
-          .select("nombre")
+          .select("nombre, codigo_registro_intervencion")
           .maybeSingle()
-          .then((r) => r.data?.nombre ?? ""),
+          .then((r) => r.data),
       ]);
       const ubic = (tipo: string) =>
         ubicaciones
           .filter((u) => u.tipo === tipo)
           .map(({ id, nombre }) => ({ id, nombre }));
       return {
-        empresa,
+        empresa: empresa?.nombre ?? "",
+        codigoRegistroIntervencion:
+          empresa?.codigo_registro_intervencion ?? CODIGO_SIN_CONFIGURAR,
         equipos: equipos.map((e) => ({
           id: e.id,
           codigo: e.codigo,

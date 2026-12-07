@@ -8,6 +8,7 @@ import {
   leerConPermiso,
   type ActorEntrada,
 } from "@/modules/identidad/application/acceso";
+import { tieneCodigo } from "@/modules/identidad/domain/codigos-operaciones";
 import { revisarImagenes } from "@/modules/trabajos/application/casos-uso";
 import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
@@ -56,7 +57,7 @@ import {
   revisarIntervencion,
   type TramoIntervencion,
 } from "../domain/revision-intervencion";
-import { FORMATO_F40, pdfF40 } from "./pdf-f40";
+import { pdfF40 } from "./pdf-f40";
 import { rutaLogo } from "@/shared/kernel/logo-empresa";
 import { pdfDiario } from "./pdf-diario";
 import { hojasMensual } from "./reportes";
@@ -115,6 +116,14 @@ async function contexto<T = undefined>(
     empresa,
     extra: extra as T,
   });
+}
+
+// Sin el código del registro de intervenciones la empresa no crea registros (antes de subir fotos).
+// La base lo revisa igual en cada insert (trigger intervenciones_exigir_codigo).
+function exigirCodigo(empresa: { codigoRegistroIntervencion: string }): Result<void> {
+  return tieneCodigo(empresa.codigoRegistroIntervencion)
+    ? ok(undefined)
+    : err(new DomainError("SIN_CODIGO", "registro_intervencion"));
 }
 
 // Rango de fechas válido y acotado (la base vuelve a limitarlo).
@@ -394,6 +403,8 @@ export async function iniciarIntervencion(
     repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
+  const codigo = exigirCodigo(c.value.empresa);
+  if (!codigo.ok) return codigo;
   const zona = c.value.empresa.zonaHoraria;
   if (entrada.inicio > ahoraEn(zona, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
@@ -513,6 +524,8 @@ export async function registrarIntervencion(
     repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
+  const codigo = exigirCodigo(c.value.empresa);
+  if (!codigo.ok) return codigo;
   const zona = c.value.empresa.zonaHoraria;
   if (entrada.fin > ahoraEn(zona, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
@@ -701,6 +714,8 @@ export async function importarIntervenciones(
 ): Promise<Result<ResumenImportacion>> {
   const c = await contexto(actor, "crear", repos, true);
   if (!c.ok) return c;
+  const codigo = exigirCodigo(c.value.empresa);
+  if (!codigo.ok) return codigo;
   if (bytes.length > LIMITES_IMPORTACION.bytes) {
     return err(new DomainError("VALIDATION", "ARCHIVO_GRANDE"));
   }
@@ -864,7 +879,7 @@ export async function exportarF40(
   const empresaId = permiso.value.empresaId!;
   const logo = rutaLogo(empresaId);
   const [empresa, catalogos, archivos] = await Promise.all([
-    repos.lector.nombreEmpresa(empresaId),
+    repos.lector.empresaPdf(empresaId),
     repos.lector.catalogosPdf(empresaId),
     repos.lector
       .archivos([
@@ -875,11 +890,11 @@ export async function exportarF40(
       .then(webpAJpeg),
   ]);
   return ok({
-    nombre: `${p.codigo}-${FORMATO_F40}.pdf`,
+    nombre: `${p.codigo}-${empresa.codigo}.pdf`,
     tipo: "application/pdf",
     bytes: pdfF40(
       p,
-      { empresa, logo: archivos.get(logo) ?? null },
+      { empresa: empresa.nombre, codigo: empresa.codigo, logo: archivos.get(logo) ?? null },
       archivos,
       catalogos,
     ),
@@ -899,6 +914,8 @@ export async function cerrarOtConReporte(
     repos.lector.motivo(entrada.motivoId),
   );
   if (!c.ok) return c;
+  const codigo = exigirCodigo(c.value.empresa);
+  if (!codigo.ok) return codigo;
   if (entrada.fin > ahoraEn(c.value.empresa.zonaHoraria, ahora)) {
     return err(new DomainError("VALIDATION", "fecha_futura"));
   }

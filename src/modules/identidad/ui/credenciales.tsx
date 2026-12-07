@@ -38,15 +38,17 @@ function Copiable({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 export function Credenciales({
   correo,
   clave,
+  titulo = "Cuenta lista. Entrega estos datos a la persona.",
 }: {
   correo: string;
   clave: string;
+  titulo?: string;
 }) {
   return (
     <div className="rounded-[1.15rem] border border-ok/25 bg-ok-soft/70 p-5">
       <p className="flex items-center gap-2 font-semibold text-ok">
         <IconoCheck width={18} height={18} />
-        Cuenta lista. Entrega estos datos a la persona.
+        {titulo}
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Copiable etiqueta="Correo" valor={correo} />

@@ -136,8 +136,9 @@ export type AnalisisFalla = {
 };
 
 export type OpcionesIntervencion = {
-  // Nombre de la empresa (encabezado del PDF de la vista previa).
+  // Nombre de la empresa y código del F-40 (encabezado del PDF de la vista previa).
   empresa: string;
+  codigoRegistroIntervencion: string;
   equipos: {
     id: string;
     codigo: string;
@@ -190,7 +191,8 @@ export interface LectorIntervenciones {
   opciones(): Promise<OpcionesIntervencion>;
   // Un motivo activo de la empresa (validar al guardar sin cargar todas las opciones).
   motivo(id: string): Promise<OpcionesIntervencion["motivos"][number] | null>;
-  nombreEmpresa(empresaId: string): Promise<string>;
+  // Encabezado del PDF: nombre y código del F-40.
+  empresaPdf(empresaId: string): Promise<{ nombre: string; codigo: string }>;
   // Casillas de 8 y 9 del PDF: motivos y sistemas activos de la empresa.
   catalogosPdf(empresaId: string): Promise<CatalogosF40>;
   // Ruta de la firma precargada del usuario (para la vista previa del PDF), o null.

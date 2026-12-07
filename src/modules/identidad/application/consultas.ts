@@ -2,6 +2,11 @@ import type { Actor } from "@/shared/kernel/actor";
 import { DomainError } from "@/shared/kernel/errors";
 import { err, ok, type Result } from "@/shared/kernel/result";
 import type { Cupo } from "../domain/reglas-persona-cuenta";
+import {
+  pendientesDe,
+  type CodigosOperaciones,
+  type Pendiente,
+} from "../domain/codigos-operaciones";
 import type { OpcionCargo } from "../ui/campos-persona";
 import type { Pagina } from "@/shared/kernel/pagina";
 import { empresaDeTrabajo, exigirPermiso, type ActorEntrada } from "./acceso";
@@ -63,6 +68,7 @@ export type MiFicha = {
     zonaHoraria: string;
     activa: boolean;
     plan: string | null;
+    codigos: CodigosOperaciones;
   } | null;
 };
 
@@ -73,6 +79,9 @@ export interface LectorIdentidad {
   personasPagina(empresaId: string | null, k: ConsultaPersonas): Promise<Pagina<PersonaFila>>;
   miPerfil(actor: Actor): Promise<MiPerfil>;
   miFicha(personaId: string | null, empresaId: string | null): Promise<MiFicha>;
+  // Hechos del usuario para los avisos (sin firma, empresa sin códigos); qué se exige lo decide pendientesDe.
+  // diasDemo: días que le quedan a la prueba gratis (0 = termina hoy), o null si no está en Demo.
+  misPendientes(): Promise<{ sinFirma: boolean; sinCodigos: boolean; diasDemo: number | null }>;
 }
 
 // Cada uno ve su propia persona; la empresa solo el planificador (RLS ya limita a la suya).
@@ -88,6 +97,24 @@ export async function verMiFicha(
       actor.rol === "PLANIFICADOR" ? actor.empresaId : null,
     ),
   );
+}
+
+// Avisos del usuario (clave, firma, códigos). Los hechos salen a la vez que el acceso: la función de la
+// base solo ve al propio usuario, así que no espera a conocerlo.
+// La cuenta regresiva de la Demo la ve el planificador (es quien pide pasar a un plan de pago).
+export async function verMisPendientes(
+  actor: ActorEntrada,
+  lector: Promise<Pick<LectorIdentidad, "misPendientes">>,
+): Promise<{ pendientes: Pendiente[]; diasDemo: number | null }> {
+  const hechos = lector.then((l) => l.misPendientes());
+  hechos.catch(() => {});
+  const a = await actor;
+  if (!a?.habilitado) return { pendientes: [], diasDemo: null };
+  const h = await hechos;
+  return {
+    pendientes: pendientesDe(a.rol, { debeCambiarClave: a.debeCambiarClave, ...h }),
+    diasDemo: a.rol === "PLANIFICADOR" ? h.diasDemo : null,
+  };
 }
 
 // Gerente: solo lectura. Las cuentas solo las ven planificador, gerente y superadmin.

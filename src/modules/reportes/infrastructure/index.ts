@@ -120,7 +120,7 @@ export function fuenteOrden(actor: Actor) {
     },
     async empresa() {
       const { lector } = await reposIntervenciones();
-      return lector.nombreEmpresa(actor.empresaId ?? "");
+      return (await lector.empresaPdf(actor.empresaId ?? "")).nombre;
     },
   };
 }

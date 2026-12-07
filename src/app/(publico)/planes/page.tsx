@@ -21,6 +21,14 @@ export const metadata: Metadata = { title: "Planes" };
 
 // Funciones de cada plan según la propuesta (sección 0). Pro incluye todo lo de Estándar.
 const FUNCIONES: Record<string, { resumen: string; funciones: string[] }> = {
+  DEMO: {
+    resumen: "Prueba gratis para conocer Mantify con tu flota.",
+    funciones: [
+      "Todo lo de Estándar durante la prueba",
+      "Sin tarjeta y sin pago",
+      "Al pasar a Estándar o Pro no pierdes lo cargado",
+    ],
+  },
   ESTANDAR: {
     resumen: "Todo el mantenimiento de la flota en línea.",
     funciones: [
@@ -167,7 +175,11 @@ async function TarjetasPlanes() {
   const planes = await leerPlanesActivos(createSupabasePublicClient());
 
   return (
-    <div className="mx-auto mt-12 grid max-w-4xl items-stretch gap-5 md:grid-cols-2 lg:gap-6">
+    <div
+      className={`mx-auto mt-12 grid items-stretch gap-5 md:grid-cols-2 lg:gap-6 ${
+        planes.length > 2 ? "max-w-6xl lg:grid-cols-3" : "max-w-4xl"
+      }`}
+    >
       {planes.map((plan) => {
         const destacado = plan.codigo === "PRO";
         const info = FUNCIONES[plan.codigo];
@@ -231,7 +243,7 @@ async function TarjetasPlanes() {
                 </span>
               ) : (
                 <span className="font-mono text-[9.5px] tracking-[0.12em] text-muted uppercase">
-                  Pago mensual
+                  {plan.precioMensual === 0 ? "Prueba gratis" : "Pago mensual"}
                 </span>
               )}
               <span
@@ -262,14 +274,16 @@ async function TarjetasPlanes() {
 
             <p className="relative mt-7 flex items-baseline gap-1.5">
               <span className="cifra text-[2.7rem] leading-none font-semibold">
-                {formatoMoneda(plan.precioMensual, plan.moneda)}
+                {plan.precioMensual === 0
+                  ? "Gratis"
+                  : formatoMoneda(plan.precioMensual, plan.moneda)}
               </span>
               <span
                 className={`font-mono text-[11px] ${
                   destacado ? "text-[var(--fuerte-muted)]" : "text-muted"
                 }`}
               >
-                / mes
+                {plan.precioMensual === 0 ? `${plan.dias} días` : "/ mes"}
               </span>
             </p>
             <p
@@ -312,7 +326,9 @@ async function TarjetasPlanes() {
                     : `${boton.secundario} w-full`
                 }
               >
-                Empezar con {plan.nombre}
+                {plan.precioMensual === 0
+                  ? "Probar gratis"
+                  : `Empezar con ${plan.nombre}`}
               </Link>
             </div>
           </section>

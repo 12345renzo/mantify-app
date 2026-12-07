@@ -20,6 +20,7 @@ import {
 } from "@/modules/identidad/application/esquemas";
 import { reactivarPersona } from "@/modules/identidad/application/reactivar-persona";
 import { reemplazarPersona } from "@/modules/identidad/application/reemplazar-persona";
+import { restablecerClave } from "@/modules/identidad/application/restablecer-clave";
 import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import { mensajeError } from "../mensajes";
 
@@ -288,4 +289,27 @@ export async function desactivarCuentaAction(
     };
   }
   return { aviso: true, exito: "Cuenta desactivada. Su persona quedó libre." };
+}
+
+// Clave nueva para otra cuenta. Se devuelve una sola vez, a quien la pidió, para que la entregue.
+export async function restablecerClaveAction(
+  _previo: EstadoIdentidad,
+  fd: FormData,
+): Promise<EstadoIdentidad> {
+  const datos = cuentaIdSchema.safeParse({ cuentaId: fd.get("cuentaId") });
+  if (!datos.success) return { error: "Cuenta no válida." };
+  const r = await restablecerClave(
+    await obtenerActor(),
+    datos.data,
+    await reposIdentidad(),
+  );
+  if (!r.ok) {
+    return {
+      error: mensajeError(r.error, {
+        FORBIDDEN: "No puedes cambiar la contraseña de esta cuenta.",
+        CONFLICT: "La cuenta ya no tiene acceso. Recarga la página.",
+      }),
+    };
+  }
+  return { exito: "Contraseña restablecida.", credenciales: r.value };
 }

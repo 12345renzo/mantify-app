@@ -10,6 +10,8 @@ export const DOMAIN_ERROR_CODES = [
   "EN_USO",
   // Quitar al último planificador activo de una empresa.
   "SIN_PLANIFICADOR",
+  // La empresa aún no cargó el código de la operación (Códigos de operaciones).
+  "SIN_CODIGO",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];

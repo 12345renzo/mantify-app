@@ -18,6 +18,7 @@ import { err, ok } from "@/shared/kernel/result";
 
 const PLAN = "0190a1b2-0000-7000-8000-000000000001";
 const EMPRESA = "0190a1b2-0000-7000-8000-000000000002";
+const DEMO = "0190a1b2-0000-7000-8000-000000000003";
 const superadmin: Actor = {
   id: "u1",
   email: "sa@x.pe",
@@ -46,6 +47,7 @@ function fakes(empresa: Partial<EmpresaParaMembresia> = {}) {
             diasGracia: 3,
             zonaHoraria: "America/Lima",
             finVigente: null,
+            planCodigo: "ESTANDAR",
             ...empresa,
           })
         : err(new DomainError("NOT_FOUND", "no existe")),
@@ -54,7 +56,12 @@ function fakes(empresa: Partial<EmpresaParaMembresia> = {}) {
     renovar: async (d) => (renovadas.push(d), ok(undefined)),
   };
   const planes: PlanesRepositorio = {
-    existeActivo: async (id) => id === PLAN,
+    obtenerActivo: async (id) =>
+      id === PLAN
+        ? { codigo: "ESTANDAR", dias: 30 }
+        : id === DEMO
+          ? { codigo: "DEMO", dias: 7 }
+          : null,
     cambiarPrecio: async (_id, p) => (precios.push(p), ok(undefined)),
   };
   return { empresas, planes, creadas, bajas, precios, renovadas };
@@ -182,6 +189,22 @@ describe("renovarEmpresa", () => {
       AHORA,
     );
     expect(!r.ok && r.error.code).toBe("VALIDATION");
+  });
+  it("la Demo no se elige al renovar (solo en el alta)", async () => {
+    const f = fakes({ finVigente: "2026-11-20", planCodigo: "DEMO" });
+    const r = await renovarEmpresa(superadmin, { ...entrada, planId: DEMO }, f, AHORA);
+    expect(!r.ok && r.error.message).toBe("demo_solo_alta");
+    expect(f.renovadas).toHaveLength(0);
+  });
+  it("desde la Demo el plan de pago empieza hoy y dura 30 días", async () => {
+    const f = fakes({ finVigente: "2026-11-20", diasGracia: 0, planCodigo: "DEMO" });
+    const r = await renovarEmpresa(superadmin, entrada, f, AHORA);
+    expect(r.ok && r.value).toEqual({ inicio: "2026-11-17", fin: "2026-12-16" });
+  });
+  it("la Demo vencida pasa a pago desde hoy", async () => {
+    const f = fakes({ finVigente: "2026-11-10", diasGracia: 0, planCodigo: "DEMO" });
+    const r = await renovarEmpresa(superadmin, entrada, f, AHORA);
+    expect(r.ok && r.value.inicio).toBe("2026-11-17");
   });
   it("empresa que no existe: NOT_FOUND", async () => {
     const r = await renovarEmpresa(

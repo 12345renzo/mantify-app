@@ -99,7 +99,7 @@ export async function pdfVistaPrevia(
   });
   if (!r.ok) return { error: MENSAJES[r.error] ?? MENSAJES.datos };
   return {
-    pdf: pdfF40(r.value, { empresa: c.opciones.empresa, logo, vistaPrevia: true }, mapa, {
+    pdf: pdfF40(r.value, { empresa: c.opciones.empresa, codigo: c.opciones.codigoRegistroIntervencion, logo, vistaPrevia: true }, mapa, {
       motivos: c.opciones.motivos,
       sistemas: c.opciones.sistemas,
     }),

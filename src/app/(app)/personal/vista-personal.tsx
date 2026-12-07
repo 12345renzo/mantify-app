@@ -21,6 +21,7 @@ import { ETIQUETA_ROL, ROLES_EMPRESA, esRol } from "@/modules/identidad/domain/p
 import { hayCupo } from "@/modules/identidad/domain/reglas-persona-cuenta";
 import { AccionesCuenta } from "@/modules/identidad/ui/acciones-cuenta";
 import { BotonPersona } from "@/modules/identidad/ui/boton-persona";
+import { BotonRestablecerClave } from "@/modules/identidad/ui/boton-restablecer-clave";
 import { ModalCuenta } from "@/modules/identidad/ui/modal-cuenta";
 import { personalCache } from "@/modules/identidad/ui/personal-cache";
 import { boton, tarjeta } from "@/shared/ui/estilos";
@@ -35,6 +36,7 @@ import {
   crearCuentaAction,
   darBajaAction,
   desactivarCuentaAction,
+  restablecerClaveAction,
   reactivarAction,
 } from "./actions";
 import { ModalEditarPersona, ModalRolCuenta } from "./modales-edicion";
@@ -49,6 +51,8 @@ export type PermisosPersonal = {
   rolesGestionables: readonly string[];
   // En la ficha de empresa (superadmin) no se cambia el rol desde la tabla.
   cambiaRol: boolean;
+  // Cuentas a las que puede poner una clave nueva (superadmin: solo planificadores).
+  rolesRestablecibles: readonly string[];
 };
 
 const etiquetaRol = (rol: string) => (esRol(rol) ? ETIQUETA_ROL[rol] : rol);
@@ -222,6 +226,13 @@ function AccionesDeCuenta({
           correo={c.correo}
           rol={c.rol}
           roles={opcionesRol(p.rolesGestionables)}
+        />
+      )}
+      {c.activa && c.persona && p.rolesRestablecibles.includes(c.rol) && (
+        <BotonRestablecerClave
+          cuentaId={c.id}
+          datos={{ correo: c.correo, rol: etiquetaRol(c.rol), persona: c.persona.nombre }}
+          accion={restablecerClaveAction}
         />
       )}
       <AccionesCuenta

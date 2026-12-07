@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   IconoCandado,
+  IconoCatalogo,
   IconoEmpresa,
   IconoFirma,
   IconoPersonas,
@@ -11,6 +12,7 @@ import {
 import { cerrarSesion } from "../(publico)/login/actions";
 import { ModalClave } from "./cuenta/formulario-clave";
 import type { MiFicha } from "@/modules/identidad/application/consultas";
+import { ModalCodigos } from "./cuenta/modal-codigos";
 import { ModalFicha } from "./cuenta/modal-ficha";
 import { PanelFirma, precargarFirma } from "./trabajos/modal-firma";
 
@@ -25,7 +27,7 @@ export function MenuPerfil({
   email: string;
   rol: string;
   firma: boolean;
-  // Solo el planificador ve «Ver empresa».
+  // Solo el planificador ve «Ver empresa» y «Códigos de operaciones».
   empresa: boolean;
   // Datos de «Ver perfil» / «Ver empresa», pedidos por el layout al cargar.
   datos: Promise<MiFicha | null>;
@@ -34,6 +36,7 @@ export function MenuPerfil({
   const [ficha, setFicha] = useState<"perfil" | "empresa" | null>(null);
   const [claveAbierta, setClaveAbierta] = useState(false);
   const [firmaAbierta, setFirmaAbierta] = useState(false);
+  const [codigosAbierto, setCodigosAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   const iniciales = email.slice(0, 2).toUpperCase();
 
@@ -153,6 +156,22 @@ export function MenuPerfil({
                 {q === "perfil" ? "Ver perfil" : "Ver empresa"}
               </button>
             ))}
+            {empresa && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAbierto(false);
+                  setCodigosAbierto(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-fg transition-colors hover:bg-surface-2"
+              >
+                <span className="grid size-7 place-items-center rounded-lg bg-surface-2 text-muted ring-1 ring-inset ring-border/70">
+                  <IconoCatalogo width={15} height={15} />
+                </span>
+                Códigos de operaciones
+              </button>
+            )}
             {firma && (
               <button
                 type="button"
@@ -192,6 +211,13 @@ export function MenuPerfil({
         <PanelFirma
           abierto={firmaAbierta}
           onCerrar={() => setFirmaAbierta(false)}
+        />
+      )}
+      {empresa && (
+        <ModalCodigos
+          abierto={codigosAbierto}
+          onCerrar={() => setCodigosAbierto(false)}
+          datos={datos}
         />
       )}
       <ModalFicha

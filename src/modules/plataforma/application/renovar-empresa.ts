@@ -9,11 +9,12 @@ import {
 import {
   calcularFinMembresia,
   calcularInicioNuevaMembresia,
+  esDemo,
 } from "../domain/regla-nueva-membresia";
 import type { RenovarEmpresaEntrada } from "./esquemas";
 import type { EmpresasRepositorio, PlanesRepositorio } from "./repositorios";
 
-// Cobra 30 días al precio vigente del plan elegido. La base rechaza (LIMIT) un plan que no cubra las cuentas.
+// Cobra la duración del plan elegido (30 días) a su precio vigente. Desde la Demo empieza hoy. La base rechaza (LIMIT) un plan que no cubra las cuentas.
 export async function renovarEmpresa(
   actor: Actor | null,
   entrada: RenovarEmpresaEntrada,
@@ -39,8 +40,13 @@ export async function renovarEmpresa(
       new DomainError("CONFLICT", "el plan todavía no está por vencer"),
     );
   }
-  if (!(await repos.planes.existeActivo(entrada.planId))) {
+  const plan = await repos.planes.obtenerActivo(entrada.planId);
+  if (!plan) {
     return err(new DomainError("VALIDATION", "plan no existe o inactivo"));
+  }
+  // Renovar = ya tuvo la Demo o ya eligió un plan: solo planes de pago (la base lo vuelve a revisar).
+  if (esDemo(plan.codigo)) {
+    return err(new DomainError("VALIDATION", "demo_solo_alta"));
   }
 
   const inicio = calcularInicioNuevaMembresia(
@@ -48,8 +54,9 @@ export async function renovarEmpresa(
     hoy,
     e.diasGracia,
     deBaja,
+    esDemo(e.planCodigo),
   );
-  const fin = calcularFinMembresia(inicio);
+  const fin = calcularFinMembresia(inicio, plan.dias);
   const r = await repos.empresas.renovar({
     empresaId: entrada.empresaId,
     planId: entrada.planId,

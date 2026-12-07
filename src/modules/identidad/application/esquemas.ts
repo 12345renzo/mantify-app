@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ROLES_EMPRESA } from "../domain/permisos";
+import { tieneCodigo } from "../domain/codigos-operaciones";
 import { sanearBusqueda, valoresUrl, type ParamsUrl } from "@/shared/kernel/pagina";
 
 const opcional = (max: number) =>
@@ -113,6 +114,21 @@ export const cambiarClaveSchema = z
     message: "No coincide con la nueva contraseña.",
     path: ["repetir"],
   });
+
+// Código de formato de la empresa. Solo ASCII (va en el nombre del PDF); el mismo patrón revisa la base.
+const codigoOperacion = z
+  .string()
+  .trim()
+  .min(1, "Escribe el código.")
+  .max(40, "Máximo 40 caracteres.")
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/,
+    "Solo letras sin tilde, números, espacios, punto, guion y guion bajo.",
+  )
+  .refine(tieneCodigo, "Escribe el código real de tu empresa.");
+
+// Un campo por código (CODIGOS_OPERACIONES); el formulario y la action leen los mismos nombres.
+export const codigosSchema = z.object({ registroIntervencion: codigoOperacion });
 
 // --- Tablas de Personal (tabla compartida). Las dos van en la misma página, así que cada una lleva su
 // prefijo en la URL: c… cuentas, p… personal (?cq=…&ppagina=2). Un valor raro cae en su valor por defecto.

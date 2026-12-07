@@ -389,6 +389,7 @@ function repos(
         empresa: async () => ({
           planificadorPuedeValidar: false,
           zonaHoraria: "America/Lima",
+          codigoRegistroIntervencion: "SGIF-FOR-MTTO-40",
         }),
         miFirma: async () =>
           opciones.firma === false ? null : "https://firma",

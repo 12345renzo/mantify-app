@@ -161,16 +161,16 @@ begin
   select format('%s/%s', habilitado, motivo) into v_txt from public.mi_acceso();
   v_res := v_res || format('11 membresía vencida: %s (esperado f/EMPRESA_INACTIVA); ', v_txt);
 
-  -- 12. Cupo del plan Estándar (10): A tiene 3 cuentas; se llenan 7 más y la 11.ª se rechaza
-  for i in 1..7 loop
+  -- 12. Cupo del plan Estándar (18): A tiene 3 cuentas; se llenan 15 más y la 19.ª se rechaza
+  for i in 1..15 loop
     insert into auth.users (id, email) values (('00000000-0000-0000-0000-0000000001' || lpad(i::text, 2, '0'))::uuid, 'c' || i || '@x.pe');
     insert into public.usuarios (id, empresa_id, rol, correo) values (('00000000-0000-0000-0000-0000000001' || lpad(i::text, 2, '0'))::uuid, a, 'TECNICO', 'c' || i || '@x.pe');
   end loop;
   begin
-    insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000199', 'c11@x.pe');
-    insert into public.usuarios (id, empresa_id, rol, correo) values ('00000000-0000-0000-0000-000000000199', a, 'TECNICO', 'c11@x.pe');
-    v_res := v_res || '12 FALLA cuenta 11 aceptada; ';
-  exception when sqlstate 'MT001' then v_res := v_res || '12 ok cuenta 11 rechazada por cupo; ';
+    insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000199', 'c19@x.pe');
+    insert into public.usuarios (id, empresa_id, rol, correo) values ('00000000-0000-0000-0000-000000000199', a, 'TECNICO', 'c19@x.pe');
+    v_res := v_res || '12 FALLA cuenta 19 aceptada; ';
+  exception when sqlstate 'MT001' then v_res := v_res || '12 ok cuenta 19 rechazada por cupo; ';
   end;
 
   -- 13. Desactivar y reactivar cuentas (corte de cuentas activas/inactivas). A vuelve a estar al día.

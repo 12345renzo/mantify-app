@@ -65,6 +65,16 @@ export function crearServicioAuth(sesion: SupabaseServidor): ServicioAuth {
       return ok({ clave });
     },
 
+    async restablecerClave(id): Promise<Result<{ clave: string }>> {
+      const clave = generarClave();
+      const { error } =
+        await createSupabaseAdminClient().auth.admin.updateUserById(id, {
+          password: clave,
+        });
+      if (error) return err(errorAuth(error));
+      return ok({ clave });
+    },
+
     // Cliente aparte, sin cookies: comprobar la clave no toca la sesión del navegador.
     async verificarClave(correo, clave) {
       const env = getPublicEnv();

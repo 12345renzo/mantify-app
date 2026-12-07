@@ -83,7 +83,7 @@ begin
 end $$;
 
 -- Baja, cambio de plan y tope de cuentas. Mismo uso: todo se revierte con RAISE EXCEPTION.
--- Esperado: tope=10; hoy=PRO; 11 cuentas no permiten Estándar (ok); baja: fin=hoy, futuras anuladas=1, estado INACTIVA.
+-- Esperado: tope=18; hoy=PRO; 19 cuentas no permiten Estándar (ok); baja: fin=hoy, futuras anuladas=1, estado INACTIVA.
 do $$
 declare
   v_std uuid; v_pro uuid; v_emp uuid; v_res text := ''; v_u uuid;
@@ -108,9 +108,9 @@ begin
     public.cupo_cuentas(v_emp));
   execute 'reset role';
 
-  -- 11 cuentas en una empresa Pro: no puede pasar a Estándar.
+  -- 19 cuentas en una empresa Pro: no puede pasar a Estándar (18).
   update public.empresas set plan_id = v_pro where id = v_emp;
-  for i in 1..11 loop
+  for i in 1..19 loop
     v_u := gen_random_uuid();
     insert into auth.users (id, email) values (v_u, 'prueba' || i || '@cupo.test');
     insert into public.usuarios (id, empresa_id, rol, correo) values (v_u, v_emp, 'TECNICO', 'prueba' || i || '@cupo.test');
@@ -118,8 +118,8 @@ begin
   execute 'set local role authenticated';
   begin
     perform public.reactivar_empresa(v_emp, v_std, v_hoy + 1, v_hoy + 30, '');
-    v_res := v_res || 'FALLA bajó a Estándar con 11 cuentas; ';
-  exception when sqlstate 'MT001' then v_res := v_res || 'ok 11 cuentas no permiten Estándar; ';
+    v_res := v_res || 'FALLA bajó a Estándar con 19 cuentas; ';
+  exception when sqlstate 'MT001' then v_res := v_res || 'ok 19 cuentas no permiten Estándar; ';
   end;
   execute 'reset role';
 

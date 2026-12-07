@@ -171,7 +171,7 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
         empresaId
           ? db
               .from("empresas")
-              .select("nombre, razon_social, ruc, correo_contacto, zona_horaria, estado, planes(nombre)")
+              .select("nombre, razon_social, ruc, correo_contacto, zona_horaria, estado, codigo_registro_intervencion, planes(nombre)")
               .eq("id", empresaId)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
@@ -199,7 +199,18 @@ export function crearLectorIdentidad(db: SupabaseServidor): LectorIdentidad {
           zonaHoraria: e.zona_horaria,
           activa: e.estado === "ACTIVA",
           plan: e.planes?.nombre ?? null,
+          codigos: { registroIntervencion: e.codigo_registro_intervencion },
         },
+      };
+    },
+
+    async misPendientes() {
+      const { data, error } = await db.rpc("mis_pendientes").maybeSingle();
+      if (error) throw aDomainError(error);
+      return {
+        sinFirma: data?.sin_firma ?? false,
+        sinCodigos: data?.sin_codigos ?? false,
+        diasDemo: data?.dias_demo ?? null,
       };
     },
 

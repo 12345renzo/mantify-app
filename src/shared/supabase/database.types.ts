@@ -684,6 +684,7 @@ export type Database = {
       empresas: {
         Row: {
           actualizado_en: string;
+          codigo_registro_intervencion: string;
           correo_contacto: string | null;
           creado_en: string;
           dias_gracia: number;
@@ -707,6 +708,7 @@ export type Database = {
         };
         Insert: {
           actualizado_en?: string;
+          codigo_registro_intervencion?: string;
           correo_contacto?: string | null;
           creado_en?: string;
           dias_gracia?: number;
@@ -730,6 +732,7 @@ export type Database = {
         };
         Update: {
           actualizado_en?: string;
+          codigo_registro_intervencion?: string;
           correo_contacto?: string | null;
           creado_en?: string;
           dias_gracia?: number;
@@ -1803,6 +1806,7 @@ export type Database = {
           actualizado_en: string;
           codigo: string;
           creado_en: string;
+          dias: number;
           id: string;
           max_accesos: number | null;
           moneda: string;
@@ -1814,6 +1818,7 @@ export type Database = {
           actualizado_en?: string;
           codigo: string;
           creado_en?: string;
+          dias?: number;
           id?: string;
           max_accesos?: number | null;
           moneda?: string;
@@ -1825,6 +1830,7 @@ export type Database = {
           actualizado_en?: string;
           codigo?: string;
           creado_en?: string;
+          dias?: number;
           id?: string;
           max_accesos?: number | null;
           moneda?: string;
@@ -3638,6 +3644,10 @@ export type Database = {
         }[];
       };
       es_superadmin: { Args: never; Returns: boolean };
+      guardar_codigos_operaciones: {
+        Args: { p_registro_intervencion: string };
+        Returns: undefined;
+      };
       guardar_mi_firma: { Args: { p_ruta: string }; Returns: undefined };
       importar_flota: { Args: { p_datos: Json }; Returns: Json };
       marcar_clave_cambiada: { Args: never; Returns: undefined };
@@ -3656,6 +3666,14 @@ export type Database = {
       mi_firma: { Args: never; Returns: string };
       mi_persona_id: { Args: never; Returns: string };
       mi_rol: { Args: never; Returns: string };
+      mis_pendientes: {
+        Args: never;
+        Returns: {
+          dias_demo: number | null;
+          sin_codigos: boolean;
+          sin_firma: boolean;
+        }[];
+      };
       nombres_trabajos: {
         Args: never;
         Returns: {
@@ -3788,6 +3806,10 @@ export type Database = {
           p_referencia: string;
         };
         Returns: string;
+      };
+      restablecer_clave: {
+        Args: { p_usuario_id: string };
+        Returns: undefined;
       };
       revocar_sesiones_usuario: {
         Args: { p_usuario_id: string };

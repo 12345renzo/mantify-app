@@ -12,6 +12,8 @@ export type Plan = {
   maxAccesos: number | null;
   precioMensual: number;
   moneda: string;
+  // Duración de cada membresía (Demo 7, los de pago 30).
+  dias: number;
 };
 
 export type EmpresaResumen = {

@@ -1,0 +1,26 @@
+# Tareas: cuenta-codigos (spec SPEC-cuenta-codigos-operaciones.md)
+
+- [x] T1 Base (aplicado 2026-12-07, pruebas a–h bien): `alter table empresas add column codigo_registro_intervencion text not null default 'EMPRESA SIN CODIGO'` + check (trim, 1–40, ≠ default al guardar vía función)
+  - Antes: mostrar SQL y estudiar impacto (función de crear intervención, `_tablas_respaldo`, RLS, tipos) y esperar OK
+  - Función `security definer` (`search_path ''`) `guardar_codigos_operaciones(...)`: solo PLANIFICADOR de la empresa; auditoría
+  - La función que crea la intervención rechaza si el código = `EMPRESA SIN CODIGO`
+  - Verify: SQL en `tests/integration/codigos-operaciones.sql` con casos (otro rol, otra empresa, valor inválido)
+  - Files: tests/integration/*.sql, database.types.ts (a mano)
+- [x] T2 Dominio: constante `CODIGO_SIN_CONFIGURAR` + Zod `esquemaCodigos` + caso de uso `guardarCodigos` + permiso
+  - Verify: tests unitarios (trim, vacío, >40, valor reservado, rol no planner)
+  - Files: identidad/application/esquemas.ts, nuevo guardar-codigos.ts, permisos.ts, tests/unit
+- [x] T3 UI modal «Códigos de operaciones» en menú de perfil del planner (`useFormulario`, `confirmarSalida`, toast, 375 px)
+  - Acceptance: muestra valores actuales, edita todos
+  - Files: menu-perfil.tsx, nuevo modal, action
+- [x] T4 PDF/WhatsApp/nombre de archivo leen el código de la empresa (quitar `FORMATO_F40`); bloqueo al crear intervención con mensaje al planner
+  - Verify: unit del bloqueo + PDF imprime el código cargado
+  - Files: pdf-f40.ts, casos-uso.ts, whatsapp.tsx, api/intervenciones/[id]/pdf/route.ts
+- [x] T5 Restablecer clave: repo `restablecerClave(id)` (admin.updateUserById + `clave_cambiada=false`), caso de uso con reglas (misma empresa, no uno mismo, superadmin→solo PLANIFICADOR, cuenta activa), auditoría sin clave
+  - Verify: unit de permisos (todas las combinaciones)
+  - Files: repositorios.ts, auth-supabase.ts, nuevo restablecer-clave.ts
+- [x] T6 UI restablecer: botón + diálogo de confirmación del sistema + credenciales para copiar; en Personal/Cuentas (planner, no su fila) y `empresas/[id]/cuentas-empresa.tsx` (solo filas PLANIFICADOR)
+  - Files: acciones-cuenta.tsx, cuentas-empresa.tsx, action
+- [x] T7 Avisos en layout: pendientes por separado (clave, firma, códigos solo planner), enlazan a su modal, esqueleto mientras carga, sin viaje extra serial
+  - Verify: unit del cálculo de pendientes por rol + medir viajes
+  - Files: layout.tsx, mi_acceso/consultas
+- [ ] T8 Cierre (tsc, vitest 1246, eslint y next build OK; falta que el usuario corra tests/e2e/codigos-clave.spec.ts e intervenciones*.spec con sus claves E2E y pruebe Safari iPhone): tsc, vitest, e2e Firefox (restablecer, códigos, bloqueo, avisos), Safari/webkit del modal, medición ms

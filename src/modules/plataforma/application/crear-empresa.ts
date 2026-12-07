@@ -17,7 +17,8 @@ export async function crearEmpresa(
   const ruc = validarRuc(entrada.ruc);
   if (!ruc.ok) return ruc;
 
-  if (!(await repos.planes.existeActivo(entrada.planId))) {
+  // La Demo se puede elegir aquí: la base crea su membresía de 7 días junto con la empresa.
+  if (!(await repos.planes.obtenerActivo(entrada.planId))) {
     return err(new DomainError("VALIDATION", "plan no existe o inactivo"));
   }
 

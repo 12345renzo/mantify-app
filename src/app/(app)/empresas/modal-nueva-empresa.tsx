@@ -7,6 +7,7 @@ import {
 } from "@/modules/plataforma/application/esquemas";
 import { boton, etiqueta } from "@/shared/ui/estilos";
 import { PieFormulario, useModal } from "@/shared/ui/formulario-modal";
+import { planesParaRenovar } from "@/modules/plataforma/domain/regla-nueva-membresia";
 import { formatoMoneda } from "@/shared/ui/formato";
 import { IconoMas } from "@/shared/ui/iconos";
 import { Modal } from "@/shared/ui/modal";
@@ -69,8 +70,8 @@ function NuevaEmpresaForm({
         <CamposEmpresa errores={f.errores} />
         <fieldset className="sm:col-span-2">
           <legend className={etiqueta}>Plan</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {planes.map((p, i) => (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {planes.map((p) => (
               <label
                 key={p.id}
                 className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 transition-[border-color,background-color,box-shadow] has-checked:border-primary/60 has-checked:bg-primary-soft/60 has-checked:shadow-[inset_3px_0_0_var(--primary)]"
@@ -79,13 +80,17 @@ function NuevaEmpresaForm({
                   type="radio"
                   name="planId"
                   value={p.id}
-                  defaultChecked={i === 0}
+                  // Por defecto el primer plan de pago: la Demo se elige a propósito.
+                  defaultChecked={p.id === planesParaRenovar(planes)[0]?.id}
                   className="mt-1 accent-[var(--primary)]"
                 />
                 <span>
                   <span className="block font-semibold">{p.nombre}</span>
                   <span className="text-sm text-muted tabular-nums">
-                    {formatoMoneda(p.precioMensual, p.moneda)} / mes ·{" "}
+                    {p.precioMensual === 0
+                      ? `Gratis ${p.dias} días, sin gracia`
+                      : `${formatoMoneda(p.precioMensual, p.moneda)} / mes`}{" "}
+                    ·{" "}
                     {p.maxAccesos
                       ? `${p.maxAccesos} accesos`
                       : "accesos sin límite"}

@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { obtenerActor } from "@/modules/acceso/infrastructure/sesion";
-import { verMiFicha } from "@/modules/identidad/application/consultas";
+import { verMiFicha, verMisPendientes } from "@/modules/identidad/application/consultas";
 import { reposIdentidad } from "@/modules/identidad/infrastructure";
 import {
   ETIQUETA_ROL,
@@ -9,7 +9,7 @@ import {
 } from "@/modules/identidad/domain/permisos";
 import { Avisos } from "@/shared/ui/avisos";
 import { AppShell, MenuCargando, MenuConRuta } from "./app-shell";
-import { AvisoClave } from "./cuenta/formulario-clave";
+import { AvisosPendientes } from "./cuenta/avisos-pendientes";
 import { MenuPerfil } from "./menu-perfil";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -31,7 +31,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       }
       aviso={
         <Suspense>
-          <AvisoClaveServidor />
+          <AvisosServidor />
         </Suspense>
       }
     >
@@ -67,9 +67,19 @@ async function MenuDelUsuario() {
   return <MenuConRuta rol={actor?.habilitado ? actor.rol : null} />;
 }
 
-// Aviso, no bloqueo: la clave asignada sirve, pero conviene cambiarla.
-async function AvisoClaveServidor() {
-  const actor = await obtenerActor();
-  if (!actor?.habilitado) return null;
-  return <AvisoClave mostrar={actor.debeCambiarClave} />;
+// Avisos, no bloqueo: siguen en todos los módulos hasta que se cambie la clave, se cargue la firma o
+// (planificador) los códigos. Los hechos salen a la vez que el acceso; los códigos actuales, solo si faltan.
+async function AvisosServidor() {
+  const actor = obtenerActor();
+  const lector = reposIdentidad().then((r) => r.lector);
+  const { pendientes, diasDemo } = await verMisPendientes(actor, lector);
+  const a = await actor;
+  const ficha =
+    a && pendientes.includes("codigos")
+      ? lector
+          .then((l) => verMiFicha(a, l))
+          .then((r) => (r.ok ? r.value : null))
+          .catch(() => null)
+      : null;
+  return <AvisosPendientes pendientes={pendientes} diasDemo={diasDemo} ficha={ficha} />;
 }

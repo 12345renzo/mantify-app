@@ -11,6 +11,8 @@ const BASE: Record<DomainErrorCode, string> = {
   LIMIT: "Llegaste al límite de cuentas de tu plan.",
   EN_USO: "Está en uso por registros activos.",
   SIN_PLANIFICADOR: "La empresa no puede quedarse sin un planificador activo.",
+  SIN_CODIGO:
+    "Tu empresa no tiene el código de esta operación. Pídele al Planificador que lo ingrese en Códigos de operaciones.",
 };
 
 export function mensajeError(

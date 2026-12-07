@@ -39,7 +39,7 @@ async function Planes() {
   const planes = await lector.listarPlanes();
 
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:gap-6">
+    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
       {planes.map((plan) => (
         <section
           key={plan.id}
@@ -65,16 +65,21 @@ async function Planes() {
             </span>
           </div>
           <p className="cifra mt-6 text-3xl leading-none font-semibold">
-            {formatoMoneda(plan.precioMensual, plan.moneda)}
+            {plan.precioMensual === 0
+              ? "Gratis"
+              : formatoMoneda(plan.precioMensual, plan.moneda)}
             <span className="ml-1.5 font-sans text-xs font-normal tracking-normal text-muted">
-              / mes
+              {plan.precioMensual === 0 ? `${plan.dias} días` : "/ mes"}
             </span>
           </p>
-          <PrecioForm
-            planId={plan.id}
-            precio={plan.precioMensual}
-            moneda={plan.moneda}
-          />
+          {/* La Demo es gratis siempre (la base lo exige): sin cambio de precio. */}
+          {plan.precioMensual > 0 && (
+            <PrecioForm
+              planId={plan.id}
+              precio={plan.precioMensual}
+              moneda={plan.moneda}
+            />
+          )}
         </section>
       ))}
     </div>

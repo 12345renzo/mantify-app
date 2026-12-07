@@ -10,7 +10,9 @@ export function BotonWhatsapp({ id, codigo, resumen }: { id: string; codigo: str
     setAviso(null);
     const r = await fetch(`/api/intervenciones/${id}/pdf`);
     if (!r.ok) return setAviso("No se pudo generar el PDF.");
-    const archivo = new File([await r.blob()], `${codigo}-SGIF-FOR-MTTO-40.pdf`, { type: "application/pdf" });
+    // El nombre lo pone el servidor (lleva el código del formato de la empresa).
+    const nombre = r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `${codigo}.pdf`;
+    const archivo = new File([await r.blob()], nombre, { type: "application/pdf" });
     if (navigator.canShare?.({ files: [archivo] })) {
       try {
         await navigator.share({ files: [archivo], text: resumen });

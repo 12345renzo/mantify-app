@@ -6,6 +6,7 @@ import {
 import {
   calcularFinMembresia,
   calcularInicioNuevaMembresia,
+  planesParaRenovar,
 } from "@/modules/plataforma/domain/regla-nueva-membresia";
 import { validarRuc } from "@/modules/plataforma/domain/ruc";
 import { crearSlugEmpresa } from "@/modules/plataforma/domain/slug";
@@ -92,6 +93,8 @@ describe("calcularInicioNuevaMembresia", () => {
     expect(calcularFinMembresia("2026-11-01")).toBe("2026-11-30");
     expect(calcularFinMembresia("2026-12-01")).toBe("2026-12-30");
     expect(calcularFinMembresia("2027-02-01")).toBe("2027-03-02");
+    // Demo: 7 días contando el de inicio.
+    expect(calcularFinMembresia("2026-11-17", 7)).toBe("2026-11-23");
   });
 });
 
@@ -131,5 +134,15 @@ describe("fechas", () => {
     expect(esFechaISO("2026-02-28")).toBe(true);
     expect(esFechaISO("2026-02-30")).toBe(false);
     expect(esFechaISO("26-02-01")).toBe(false);
+  });
+});
+
+describe("Demo", () => {
+  it("desde la Demo el pago empieza hoy, aunque la prueba siga vigente", () => {
+    expect(calcularInicioNuevaMembresia("2026-11-20", "2026-11-17", 0, false, true)).toBe("2026-11-17");
+  });
+  it("al renovar no se ofrece la Demo", () => {
+    const planes = [{ codigo: "DEMO" }, { codigo: "ESTANDAR" }, { codigo: "PRO" }];
+    expect(planesParaRenovar(planes).map((p) => p.codigo)).toEqual(["ESTANDAR", "PRO"]);
   });
 });
