@@ -40,7 +40,7 @@ export function ModalNuevaEmpresa({
         confirmarSalida
         ancho
         titulo="Nueva empresa"
-        descripcion="Queda sin membresía hasta que registres su primer pago."
+        descripcion="El plan elegido corre desde hoy: con Estándar o Pro se registra su pago; la Demo es gratis 7 días."
       >
         <NuevaEmpresaForm key={m.vez} planes={planes} onCerrar={m.cerrar} />
       </Modal>

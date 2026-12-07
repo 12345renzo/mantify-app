@@ -15,7 +15,6 @@ import {
   calcularFinMembresia,
   DIAS_MEMBRESIA,
   calcularInicioNuevaMembresia,
-  esDemo,
   planesParaRenovar,
 } from "@/modules/plataforma/domain/regla-nueva-membresia";
 import { diasEntre, type FechaISO } from "@/shared/kernel/fechas";
@@ -54,13 +53,11 @@ export function AccionesFila({
   const renovar = useModal();
   const editar = useModal();
 
-  const enDemo = esDemo(planes.find((p) => p.id === empresa.planId)?.codigo);
   const inicio = calcularInicioNuevaMembresia(
     empresa.fechaFin,
     hoy,
     empresa.diasGracia,
     empresa.motivoInactivacion !== null,
-    enDemo,
   );
   const dias = empresa.fechaFin ? diasEntre(hoy, empresa.fechaFin) : 0;
 
@@ -112,11 +109,7 @@ export function AccionesFila({
         onCerrar={renovar.cerrar}
         confirmarSalida
         titulo="Renovar membresía"
-        descripcion={
-          enDemo
-            ? `${empresa.nombre} está en Demo: el plan de pago empieza hoy y cierra la prueba.`
-            : `${empresa.nombre}. ${DIAS_MEMBRESIA} días al precio actual del plan elegido.`
-        }
+        descripcion={`${empresa.nombre}. ${DIAS_MEMBRESIA} días al precio actual del plan elegido.`}
       >
         <FormRenovar
           refrescar={refrescar}

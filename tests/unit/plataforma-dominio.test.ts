@@ -138,8 +138,8 @@ describe("fechas", () => {
 });
 
 describe("Demo", () => {
-  it("desde la Demo el pago empieza hoy, aunque la prueba siga vigente", () => {
-    expect(calcularInicioNuevaMembresia("2026-11-20", "2026-11-17", 0, false, true)).toBe("2026-11-17");
+  it("desde la Demo el pago empieza al día siguiente del fin de la prueba", () => {
+    expect(calcularInicioNuevaMembresia("2026-11-18", "2026-11-17", 0)).toBe("2026-11-19");
   });
   it("al renovar no se ofrece la Demo", () => {
     const planes = [{ codigo: "DEMO" }, { codigo: "ESTANDAR" }, { codigo: "PRO" }];

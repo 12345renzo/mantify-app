@@ -14,7 +14,7 @@ import {
 import type { RenovarEmpresaEntrada } from "./esquemas";
 import type { EmpresasRepositorio, PlanesRepositorio } from "./repositorios";
 
-// Cobra la duración del plan elegido (30 días) a su precio vigente. Desde la Demo empieza hoy. La base rechaza (LIMIT) un plan que no cubra las cuentas.
+// Cobra la duración del plan elegido (30 días) a su precio vigente, desde el fin del plan actual (también la Demo). La base rechaza (LIMIT) un plan que no cubra las cuentas.
 export async function renovarEmpresa(
   actor: Actor | null,
   entrada: RenovarEmpresaEntrada,
@@ -54,7 +54,6 @@ export async function renovarEmpresa(
     hoy,
     e.diasGracia,
     deBaja,
-    esDemo(e.planCodigo),
   );
   const fin = calcularFinMembresia(inicio, plan.dias);
   const r = await repos.empresas.renovar({

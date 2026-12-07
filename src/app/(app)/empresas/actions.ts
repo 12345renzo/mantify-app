@@ -75,7 +75,7 @@ export async function crearEmpresaAction(
   const conLogo = !logo.bytes || (await guardarLogo(r.value.id, logo.bytes));
   return {
     exito: conLogo
-      ? "Empresa creada correctamente."
+      ? "Empresa creada. Su plan corre desde hoy."
       : "Empresa creada, pero el logo no se pudo guardar. Súbelo desde «Editar».",
     aviso: true,
     ir: `/empresas/${r.value.id}`,

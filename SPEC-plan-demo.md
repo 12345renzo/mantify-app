@@ -42,8 +42,10 @@ perder lo que cargó. La Demo solo se elige al **crear** la empresa; al renovar 
 ### C. De Demo a pago
 - El superadmin usa «Renovar» y elige Estándar o Pro. No se borra nada: equipos, intervenciones,
   personal y cuentas siguen.
-- Al pasar de Demo a pago, el plan pagado **empieza el mismo día** y la Demo se cierra el día anterior
-  (decidido): tope 18/50 al instante.
+- Al pasar de Demo a pago, el plan pagado **empieza al día siguiente del fin de la Demo**, igual que los
+  planes de pago (cambio decidido el 2026-12-07; antes era el mismo día). Si la Demo ya venció, empieza hoy.
+- Al crear la empresa, el plan elegido (Demo, Estándar o Pro) corre desde hoy; con Estándar/Pro se registra
+  su pago (`tests/integration/alta-con-plan.sql`).
 
 ### D. Avisos
 - `/planes` (público) muestra la Demo como «Prueba gratis 7 días · 5 accesos».

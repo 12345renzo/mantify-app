@@ -17,7 +17,8 @@ export async function crearEmpresa(
   const ruc = validarRuc(entrada.ruc);
   if (!ruc.ok) return ruc;
 
-  // La Demo se puede elegir aquí: la base crea su membresía de 7 días junto con la empresa.
+  // El plan elegido (Demo incluida) corre desde hoy: la base crea la membresía (y el pago si no es Demo)
+  // junto con la empresa. «Renovar» queda para cuando el plan está por vencer o venció.
   if (!(await repos.planes.obtenerActivo(entrada.planId))) {
     return err(new DomainError("VALIDATION", "plan no existe o inactivo"));
   }

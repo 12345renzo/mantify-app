@@ -47,7 +47,6 @@ function fakes(empresa: Partial<EmpresaParaMembresia> = {}) {
             diasGracia: 3,
             zonaHoraria: "America/Lima",
             finVigente: null,
-            planCodigo: "ESTANDAR",
             ...empresa,
           })
         : err(new DomainError("NOT_FOUND", "no existe")),
@@ -191,18 +190,19 @@ describe("renovarEmpresa", () => {
     expect(!r.ok && r.error.code).toBe("VALIDATION");
   });
   it("la Demo no se elige al renovar (solo en el alta)", async () => {
-    const f = fakes({ finVigente: "2026-11-20", planCodigo: "DEMO" });
+    const f = fakes({ finVigente: "2026-11-20", diasGracia: 0 });
     const r = await renovarEmpresa(superadmin, { ...entrada, planId: DEMO }, f, AHORA);
     expect(!r.ok && r.error.message).toBe("demo_solo_alta");
     expect(f.renovadas).toHaveLength(0);
   });
-  it("desde la Demo el plan de pago empieza hoy y dura 30 días", async () => {
-    const f = fakes({ finVigente: "2026-11-20", diasGracia: 0, planCodigo: "DEMO" });
+  it("desde la Demo (sin gracia) el plan de pago empieza al día siguiente del fin y dura 30 días", async () => {
+    // Le falta 1 día: la Demo termina el 18.
+    const f = fakes({ finVigente: "2026-11-18", diasGracia: 0 });
     const r = await renovarEmpresa(superadmin, entrada, f, AHORA);
-    expect(r.ok && r.value).toEqual({ inicio: "2026-11-17", fin: "2026-12-16" });
+    expect(r.ok && r.value).toEqual({ inicio: "2026-11-19", fin: "2026-12-18" });
   });
   it("la Demo vencida pasa a pago desde hoy", async () => {
-    const f = fakes({ finVigente: "2026-11-10", diasGracia: 0, planCodigo: "DEMO" });
+    const f = fakes({ finVigente: "2026-11-10", diasGracia: 0 });
     const r = await renovarEmpresa(superadmin, entrada, f, AHORA);
     expect(r.ok && r.value.inicio).toBe("2026-11-17");
   });

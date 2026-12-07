@@ -184,3 +184,12 @@ commit;
 -- Resultado: a) gracia=0, membresía 0..6 monto 0, POR_VENCER; c) 6.ª cuenta MT001; b) ambos rechazados;
 -- baja → INACTIVA → Estándar: Demo ANULADA, Estándar 0..29, gracia 1, cupo 18; e) vista cuentas=6 y pasó;
 -- f) dias_demo=6 en Demo, null en Pro.
+
+-- 7. Cambio del 2026-12-07 (decisión del usuario): de la Demo a pago empieza al día siguiente del fin
+--    de la Demo, como los planes de pago (lo calcula la app; reactivar_empresa no cambia).
+--    Aplicado ese día:
+--    - _empresa_plan_demo: deja volver a la Demo solo si es su membresía vigente (dar de baja descarta
+--      un pago que no empezó y devuelve el plan a la Demo; antes fallaba).
+--    - mis_pendientes: sin «prueba termina en N días» si ya tiene pagado el plan que sigue.
+--    Prueba (revertida): Demo termina mañana → Estándar 2..31; AL_DIA; dias_demo null;
+--    baja → Estándar ANULADA, Demo cortada a hoy, plan DEMO, INACTIVA.

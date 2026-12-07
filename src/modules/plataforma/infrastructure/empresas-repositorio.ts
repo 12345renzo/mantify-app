@@ -68,7 +68,7 @@ export function crearEmpresasRepositorio(
     ): Promise<Result<EmpresaParaMembresia>> {
       const { data, error } = await db
         .from("empresas")
-        .select("id, estado, dias_gracia, zona_horaria, planes(codigo)")
+        .select("id, estado, dias_gracia, zona_horaria")
         .eq("id", id)
         .maybeSingle();
       if (error) return err(aDomainError(error));
@@ -90,7 +90,6 @@ export function crearEmpresasRepositorio(
         diasGracia: data.dias_gracia,
         zonaHoraria: data.zona_horaria,
         finVigente: vigente.data?.fecha_fin ?? null,
-        planCodigo: data.planes?.codigo ?? "",
       });
     },
 
