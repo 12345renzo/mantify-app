@@ -780,6 +780,7 @@ export type Database = {
           horometro_actual_en: string | null;
           id: string;
           id_externo: string | null;
+          incluir_en_estatus: boolean;
           marca: string | null;
           modelo: string | null;
           numero_serie: string | null;
@@ -803,6 +804,7 @@ export type Database = {
           horometro_actual_en?: string | null;
           id?: string;
           id_externo?: string | null;
+          incluir_en_estatus?: boolean;
           marca?: string | null;
           modelo?: string | null;
           numero_serie?: string | null;
@@ -826,6 +828,7 @@ export type Database = {
           horometro_actual_en?: string | null;
           id?: string;
           id_externo?: string | null;
+          incluir_en_estatus?: boolean;
           marca?: string | null;
           modelo?: string | null;
           numero_serie?: string | null;
@@ -878,6 +881,153 @@ export type Database = {
             referencedColumns: ["id", "empresa_id"];
           },
         ];
+      };
+      estatus_auditoria: {
+        Row: {
+          accion: string;
+          antes: Json | null;
+          creado_en: string;
+          despues: Json | null;
+          empresa_id: string;
+          id: string;
+          motivo: string | null;
+          persona_id: string;
+          reporte_id: string;
+        };
+        Insert: {
+          accion: string;
+          antes?: Json | null;
+          creado_en?: string;
+          despues?: Json | null;
+          empresa_id: string;
+          id?: string;
+          motivo?: string | null;
+          persona_id: string;
+          reporte_id: string;
+        };
+        Update: {
+          accion?: string;
+          antes?: Json | null;
+          creado_en?: string;
+          despues?: Json | null;
+          empresa_id?: string;
+          id?: string;
+          motivo?: string | null;
+          persona_id?: string;
+          reporte_id?: string;
+        };
+        Relationships: [];
+      };
+      estatus_reporte_equipos: {
+        Row: {
+          id: string;
+          empresa_id: string;
+          reporte_id: string;
+          equipo_id: string;
+          estado: string;
+          horas: number | null;
+          motivo: string | null;
+          ubicacion_id: string | null;
+          nuevo: boolean;
+          creado_en: string;
+          actualizado_en: string;
+          creado_por: string | null;
+          actualizado_por: string | null;
+          creado_por_persona: string | null;
+          actualizado_por_persona: string | null;
+        };
+        Insert: {
+          id?: string;
+          empresa_id: string;
+          reporte_id: string;
+          equipo_id: string;
+          estado?: string;
+          horas?: number | null;
+          motivo?: string | null;
+          ubicacion_id?: string | null;
+          nuevo?: boolean;
+          creado_en?: string;
+          actualizado_en?: string;
+          creado_por?: string | null;
+          actualizado_por?: string | null;
+          creado_por_persona?: string | null;
+          actualizado_por_persona?: string | null;
+        };
+        Update: {
+          id?: string;
+          empresa_id?: string;
+          reporte_id?: string;
+          equipo_id?: string;
+          estado?: string;
+          horas?: number | null;
+          motivo?: string | null;
+          ubicacion_id?: string | null;
+          nuevo?: boolean;
+          creado_en?: string;
+          actualizado_en?: string;
+          creado_por?: string | null;
+          actualizado_por?: string | null;
+          creado_por_persona?: string | null;
+          actualizado_por_persona?: string | null;
+        };
+        Relationships: [];
+      };
+      estatus_reportes: {
+        Row: {
+          id: string;
+          empresa_id: string;
+          fecha: string;
+          situacion: string;
+          reporte_base_id: string | null;
+          observaciones: string | null;
+          cerrado_por: string | null;
+          cerrado_en: string | null;
+          vb_persona_id: string | null;
+          vb_insertado_por: string | null;
+          creado_en: string;
+          actualizado_en: string;
+          creado_por: string | null;
+          actualizado_por: string | null;
+          creado_por_persona: string | null;
+          actualizado_por_persona: string | null;
+        };
+        Insert: {
+          id?: string;
+          empresa_id: string;
+          fecha: string;
+          situacion?: string;
+          reporte_base_id?: string | null;
+          observaciones?: string | null;
+          cerrado_por?: string | null;
+          cerrado_en?: string | null;
+          vb_persona_id?: string | null;
+          vb_insertado_por?: string | null;
+          creado_en?: string;
+          actualizado_en?: string;
+          creado_por?: string | null;
+          actualizado_por?: string | null;
+          creado_por_persona?: string | null;
+          actualizado_por_persona?: string | null;
+        };
+        Update: {
+          id?: string;
+          empresa_id?: string;
+          fecha?: string;
+          situacion?: string;
+          reporte_base_id?: string | null;
+          observaciones?: string | null;
+          cerrado_por?: string | null;
+          cerrado_en?: string | null;
+          vb_persona_id?: string | null;
+          vb_insertado_por?: string | null;
+          creado_en?: string;
+          actualizado_en?: string;
+          creado_por?: string | null;
+          actualizado_por?: string | null;
+          creado_por_persona?: string | null;
+          actualizado_por_persona?: string | null;
+        };
+        Relationships: [];
       };
       eventos_auditoria: {
         Row: {
@@ -3301,6 +3451,21 @@ export type Database = {
       };
     };
     Views: {
+      v_estatus_resumen: {
+        Row: {
+          con_paro: number | null;
+          empresa_id: string | null;
+          fecha: string | null;
+          horas: number | null;
+          id: string | null;
+          inoperativos: number | null;
+          operativos: number | null;
+          situacion: string | null;
+          stand_by: number | null;
+          total: number | null;
+        };
+        Relationships: [];
+      };
       v_empresas_estado: {
         Row: {
           correo_contacto: string | null;
@@ -3332,6 +3497,91 @@ export type Database = {
       };
     };
     Functions: {
+      cerrar_estatus_reporte: {
+        Args: { p_reporte: string; p_vb_persona: string | null; p_autorizado: boolean };
+        Returns: undefined;
+      };
+      reabrir_estatus_reporte: {
+        Args: { p_reporte: string; p_motivo: string };
+        Returns: undefined;
+      };
+      estatus_reporte: {
+        Args: { p_fecha: string };
+        Returns: {
+          base_fecha: string | null;
+          cerrado_en: string | null;
+          cerrado_por: string | null;
+          fecha: string;
+          id: string;
+          observaciones: string | null;
+          reabierto: boolean;
+          reporte_base_id: string | null;
+          situacion: string;
+          vb_insertado_por: string | null;
+          vb_nombre: string | null;
+          vb_persona_id: string | null;
+        }[];
+      };
+      estatus_supervisores: {
+        Args: never;
+        Returns: {
+          cargo: string | null;
+          nombre: string;
+          persona_id: string;
+          tiene_firma: boolean;
+        }[];
+      };
+      estatus_auditoria_de: {
+        Args: { p_reporte: string };
+        Returns: {
+          accion: string;
+          antes: Json | null;
+          codigos: Json | null;
+          creado_en: string;
+          despues: Json | null;
+          motivo: string | null;
+          persona: string;
+        }[];
+      };
+      crear_estatus_reporte: {
+        Args: { p_fecha: string };
+        Returns: string;
+      };
+      guardar_estatus_equipo: {
+        Args: { p_reporte: string; p_equipo: string; p_datos: Json };
+        Returns: undefined;
+      };
+      guardar_estatus_observaciones: {
+        Args: { p_reporte: string; p_texto: string };
+        Returns: undefined;
+      };
+      agregar_estatus_equipos_nuevos: {
+        Args: { p_reporte: string };
+        Returns: number;
+      };
+      eliminar_estatus_borrador: {
+        Args: { p_reporte: string };
+        Returns: undefined;
+      };
+      estatus_detalle: {
+        Args: { p_reporte: string };
+        Returns: {
+          categoria: string;
+          categoria_id: string;
+          categoria_orden: number | null;
+          codigo: string;
+          equipo_id: string;
+          estado: string;
+          horas: number | null;
+          marca: string | null;
+          modelo: string | null;
+          motivo: string | null;
+          nuevo: boolean;
+          ubicacion: string | null;
+          ubicacion_id: string | null;
+          ubicacion_maestro: string | null;
+        }[];
+      };
       cargo_asegurar: {
         Args: { p_empresa: string; p_nombre: string };
         Returns: string;

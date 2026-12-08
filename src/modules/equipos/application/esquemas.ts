@@ -53,6 +53,11 @@ const campos = {
     "Elige un estado.",
   ),
   estadoMovilizacion: z.enum(["MOVILIZADO", "PENDIENTE"], "Elige un estado."),
+  // ¿Entra al reporte diario de Estatus de equipos? Sin el campo (otras rutas), sí.
+  incluirEnEstatus: z
+    .enum(["true", "false"], "Elige una opción.")
+    .default("true")
+    .transform((v) => v === "true"),
 };
 
 export const crearEquipoSchema = z.object({

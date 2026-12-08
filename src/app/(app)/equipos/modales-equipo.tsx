@@ -218,6 +218,7 @@ function FormEquipo({
     idExterno: equipo?.idExterno ?? "",
     estadoOperativo: equipo?.estadoOperativo ?? "OPERATIVO",
     estadoMovilizacion: equipo?.estadoMovilizacion ?? "MOVILIZADO",
+    incluirEnEstatus: String(equipo?.incluirEnEstatus ?? true),
     horometroInicial: "0",
   };
   const e = f.errores;
@@ -313,6 +314,22 @@ function FormEquipo({
           </select>
         </Campo>
         {texto("idExterno", "Código en otro sistema")}
+        <Campo
+          id="incluirEnEstatus"
+          label="Estatus de equipos"
+          error={e.incluirEnEstatus}
+          ayuda="Si eliges «No», el equipo no entra al reporte diario de la flota."
+        >
+          <select
+            id="incluirEnEstatus"
+            name="incluirEnEstatus"
+            defaultValue={v.incluirEnEstatus}
+            className={campo}
+          >
+            <option value="true">Sí, entra al reporte diario</option>
+            <option value="false">No, excluido del reporte</option>
+          </select>
+        </Campo>
         {!equipo && (
           <Campo
             id="horometroInicial"

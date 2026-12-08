@@ -33,6 +33,7 @@ export type EquipoDetalle = EquipoFila & {
   ubicacionId: string | null;
   numeroSerie: string | null;
   idExterno: string | null;
+  incluirEnEstatus: boolean;
   version: number;
   creadoEn: string;
 };

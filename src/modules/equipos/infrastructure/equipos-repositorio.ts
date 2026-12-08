@@ -72,6 +72,7 @@ async function columnas(db: SupabaseServidor, d: DatosEquipo) {
     id_externo: d.idExterno,
     estado_operativo: d.estadoOperativo,
     estado_movilizacion: d.estadoMovilizacion,
+    incluir_en_estatus: d.incluirEnEstatus,
   });
 }
 
@@ -166,6 +167,7 @@ export function crearLectorEquipos(db: SupabaseServidor): LectorEquipos {
         ubicacionId: data.ubicacion_id,
         numeroSerie: data.numero_serie,
         idExterno: data.id_externo,
+        incluirEnEstatus: data.incluir_en_estatus,
         version: data.version,
         creadoEn: data.creado_en,
       };

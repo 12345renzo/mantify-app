@@ -42,6 +42,7 @@ const CAMPOS = [
   "idExterno",
   "estadoOperativo",
   "estadoMovilizacion",
+  "incluirEnEstatus",
 ];
 
 const valoresDe = (fd: FormData, campos: string[]) =>

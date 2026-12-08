@@ -4,6 +4,7 @@ import {
   IconoCatalogo,
   IconoEmpresa,
   IconoEquipo,
+  IconoEstatus,
   IconoGota,
   IconoLlave,
   IconoNeumatico,
@@ -93,6 +94,14 @@ export const NAVEGACION: GrupoNav[] = [
         href: "/equipos",
         // El técnico no ve el estado de la flota.
         roles: ["PLANIFICADOR", "SUPERVISOR", "GERENTE"],
+      },
+      {
+        etiqueta: "Estatus de equipos",
+        descripcion: "Reporte diario de la flota y disponibilidad.",
+        icono: IconoEstatus,
+        color: "var(--mod-estatus)",
+        href: "/estatus",
+        roles: ROLES_EMPRESA,
       },
       {
         etiqueta: "Backlogs y OT",

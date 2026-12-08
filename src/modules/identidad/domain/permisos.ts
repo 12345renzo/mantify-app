@@ -46,6 +46,10 @@ export type Recurso =
   | "neumaticos"
   | "costos_neumaticos"
   | "umbrales_neumaticos"
+  // Estatus de equipos (reporte diario de la flota): "crear"/"editar" = capturar el día; "dar_baja" =
+  // eliminar un borrador. Cerrar, reabrir, ver la auditoría e importar días van en "estatus_cierre".
+  | "estatus"
+  | "estatus_cierre"
   // Exportar es leer "reportes". El JSON completo de la empresa va aparte: planificador y superadmin.
   | "respaldo_empresa";
 
@@ -77,6 +81,8 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     neumaticos: ESCRIBIR,
     costos_neumaticos: LEER,
     umbrales_neumaticos: ["leer", "editar"],
+    estatus: TODO,
+    estatus_cierre: ["leer", "editar"],
     respaldo_empresa: LEER,
   },
   SUPERVISOR: {
@@ -93,6 +99,8 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     engrase: ESCRIBIR,
     neumaticos: ESCRIBIR,
     costos_neumaticos: LEER,
+    estatus: ESCRIBIR,
+    estatus_cierre: ["leer", "editar"],
   },
   // El técnico no ve el estado de la flota ni informes sin validar.
   // Registra engrases ("crear"), pero no edita planes.
@@ -105,6 +113,8 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     engrase: ["leer", "crear"],
     // Opera y mide, pero no carga cubiertas ni ve costos.
     neumaticos: ["leer", "crear"],
+    // Captura el día, pero no lo cierra ni lo reabre.
+    estatus: ESCRIBIR,
   },
   // El gerente solo lee.
   GERENTE: {
@@ -121,6 +131,7 @@ const MATRIZ: Record<Rol, Partial<Record<Recurso, Accion[]>>> = {
     engrase: LEER,
     neumaticos: LEER,
     costos_neumaticos: LEER,
+    estatus: LEER,
   },
 };
 

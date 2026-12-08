@@ -9,6 +9,7 @@ import {
   ChartColumn,
   ChartSpline,
   Check,
+  ChevronDown,
   CircleAlert,
   CircleCheck,
   Clock,
@@ -34,6 +35,8 @@ import {
   Timer,
   TrendingUp,
   TriangleAlert,
+  ClipboardList,
+  Trash2,
   Truck,
   Users,
   Wrench,
@@ -84,6 +87,8 @@ export const IconoLlave = crear(Wrench);
 export const IconoFirma = crear(PenLine);
 export const IconoCalendario = crear(CalendarDays);
 export const IconoIntervencion = crear(TriangleAlert);
+export const IconoEstatus = crear(ClipboardList);
+export const IconoBasura = crear(Trash2);
 export const IconoGota = crear(Droplets);
 export const IconoNeumatico = crear(Disc3);
 export const IconoReporte = crear(ChartColumn);
@@ -95,6 +100,7 @@ export const IconoDescargar = crear(Download);
 export const IconoCargando = crear(LoaderCircle);
 export const IconoFlecha = crear(ArrowRight);
 export const IconoAtras = crear(ArrowLeft);
+export const IconoAbajo = crear(ChevronDown);
 export const IconoEscudo = crear(ShieldCheck);
 export const IconoCheck = crear(Check);
 export const IconoMenu = crear(Menu);
